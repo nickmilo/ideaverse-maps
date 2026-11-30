@@ -3628,8 +3628,9 @@ function layoutPosters(){
       RX[i] = x - w / 2; RY[i] = by - h; RW[i] = w; RH[i] = h; EX[i] = x; EY[i] = by - h / 2; }
     y += LH_; }
   // ticks across the top
-  const span = v1 - v0, raw = span / 9, mag = Math.pow(10, Math.floor(Math.log10(raw))), tk = [1, 2, 5, 10].map(m => m * mag).find(t => t >= raw) || 10 * mag, ticks = [];
-  for (let t = Math.ceil(v0 / tk) * tk; t <= v1 + 1e-9; t += tk) ticks.push({ x: xOf(ac.kind === "year" || ac.kind === "date" ? t : t), t: ac.kind === "year" || ac.kind === "date" ? String(Math.round(t)) : String(+t.toFixed(2)) });
+  const span = v1 - v0, raw = span / 9, mag = Math.pow(10, Math.floor(Math.log10(raw))), tk = [1, 2, 5, 10].map(m => m * mag).find(t => t >= raw) || 10 * mag;
+  const ticks = ac.kind === "date" ? dateTicks(v0, v1, xOf) : [];
+  if (ac.kind !== "date") { const tk_ = ac.kind === "year" ? Math.max(1, tk) : tk; for (let t = Math.ceil(v0 / tk_) * tk_; t <= v1 + 1e-9; t += tk_) ticks.push({ x: xOf(t), t: ac.kind === "year" ? String(Math.round(t)) : String(+t.toFixed(2)) }); }
   PSC().lanesOut = lanesOut; PSC().ticks = ticks; PSC().WD = WD; PSC().H = y; PSC().img = o.img; PSC().hasNo = ids.some(i => isNaN(V[i]));
   expBox = { x0: (PSC().hasNo ? NOV - 40 : -40) - 150, y0: -60, x1: WD + 40, y1: y + 20 }; postersOptsUI(); }
 // ---------- Base Builder · Tally (0.9.151): a calendar grid, one column per category, one row per day, week or month, the oldest at the bottom ----------
@@ -3716,6 +3717,18 @@ function layoutSpans(ids0, o, lab, order){
   PSC().lanesOut = []; PSC().ticks = ticks.map(t => ({ ...t })); PSC().WD = WD; PSC().H = H_; PSC().hasNo = false; PSC().img = ""; PSC().lab = lab; PSC().order = order;
   expBox = { x0: -60, y0: -60, x1: WD + 260, y1: H_ + 30 }; }
 // each variable's mini slider: its spread as a little histogram, and two handles that keep only the notes in between
+// Base Builder's date axis (0.9.166): values are fractional years (2026.42). Past four years the marks are years; under that, months, the step
+// widening (1, 2, 3, 6) to keep about ten; January shows its year, and the first mark carries its year too; under two months, days.
+function dateTicks(v0, v1, xOf){ const MON_ = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], out_ = [], span = v1 - v0;
+  const fr = t => yOf(t) + yFrac(t), tOf = v => { const y = Math.floor(v); return yStart(y) + (v - y) * (yStart(y + 1) - yStart(y)); };
+  if (span >= 4) { const st = [1, 2, 5, 10, 20, 25, 50, 100].find(q => span / q <= 10) || 100; for (let y = Math.ceil(v0 / st) * st; y <= v1 + 1e-9; y += st) out_.push({ x: xOf(y), t: String(y) }); return out_; }
+  if (span * 12 >= 2) { const st = [1, 2, 3, 6, 12].find(q => span * 12 / q <= 10) || 12, d0 = new Date(tOf(v0)); let y = d0.getUTCFullYear(), m = d0.getUTCMonth() + 1; if (m > 11) { m = 0; y++; }
+    while (m % st) { m++; if (m > 11) { m = 0; y++; } }
+    for (;;) { const t = Date.UTC(y, m, 1), v = fr(t); if (v > v1 + 1e-9) break; out_.push({ x: xOf(v), t: m === 0 ? String(y) : out_.length ? MON_[m] : `${MON_[m]} ${y}` }); m += st; if (m > 11) { m -= 12; y++; } }
+    return out_; }
+  const days = span * 365.2425, st = [1, 2, 7, 14].find(q => days / q <= 10) || 14, d0 = new Date(tOf(v0)); let t = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate() + 1);
+  for (; fr(t) <= v1 + 1e-9; t += st * DAY) { const d = new Date(t); out_.push({ x: xOf(fr(t)), t: `${MON_[d.getUTCMonth()]} ${d.getUTCDate()}` }); }
+  return out_; }
 const prngFmt = (v, kind) => kind === "year" ? String(Math.round(v)) : kind === "date" ? String(Math.floor(v)) : String(+v.toFixed(Math.abs(v) < 10 ? 1 : 0));
 let prngRaf = 0; const prngRelayout = fit => { if (fit) { morph(true, () => fitTarget()); legend(); return; } if (prngRaf) return; prngRaf = RAF(() => { prngRaf = 0; morph(false); }); };
 function postersSlider(key){ const box = $("#rng-" + key); if (!box) return; const e = PSC().ext[key];
@@ -3786,7 +3799,7 @@ function layoutPostersXY(ids, V, S, v0, v1, s0, s1, ac, hgt, hv, o){
     RX[i] = x - w / 2; RY[i] = y - h / 2; RW[i] = w; RH[i] = h; EX[i] = x; EY[i] = y; }
   const yr = k_ => k_ === "year" || k_ === "date", lab = (t, k_) => yr(k_) ? String(Math.round(t)) : String(+t.toFixed(2));
   const tx = niceStep(v1 - v0, 9), ty = niceStep(h1 - h0, 6), ticks = [], yticks = [];
-  for (let t = Math.ceil(v0 / tx) * tx; t <= v1 + 1e-9; t += tx) ticks.push({ x: xOf(t), t: lab(t, ac.kind) });
+  if (ac.kind === "date") ticks.push(...dateTicks(v0, v1, xOf)); else for (let t = Math.ceil(v0 / tx) * tx; t <= v1 + 1e-9; t += tx) ticks.push({ x: xOf(t), t: lab(t, ac.kind) });
   for (let t = Math.ceil(h0 / ty) * ty; t <= h1 + 1e-9; t += ty) yticks.push({ y: yOfH(t), t: lab(t, hgt.kind) });
   // where the two agree: the same year, or the same score once both are read on their own scale (5 stars vs 10 points)
   const top = m => [1, 5, 10, 100, 1000].find(c => c >= m - 1e-9) || m;
