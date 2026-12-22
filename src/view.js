@@ -143,15 +143,18 @@ export function openBeside(app, ownLeaf, noteLeaf, path, newTab, background) {
   const shown = l => { const el = l.view && l.view.containerEl; return !!el && el.isConnected && el.offsetParent !== null; };
   const beside = l => l !== ownLeaf && (!ownLeaf || l.parent !== ownLeaf.parent) && shown(l);
   let leaf = notes.includes(noteLeaf) && beside(noteLeaf) ? noteLeaf : notes.find(beside);
+  let back = null;   // the tab to hand focus back to when a new tab opens in the background
   if (newTab === "split") leaf = ws.getLeaf("split", "vertical");   // ⌘⌥-click: a split to the right, as in Obsidian (0.8.189)
   else if (newTab) {   // ⌘-click or middle-click: a new tab in the main window, beside its most recent tab, as Obsidian opens links
+    back = ownLeaf || ws.getMostRecentLeaf();   // making the tab activates it
     const ref = ws.getMostRecentLeaf(ws.rootSplit), group = ref && ref.parent;
     leaf = group && Array.isArray(group.children) ? ws.createLeafInParent(group, group.children.indexOf(ref) + 1) : ws.getLeaf("tab");
     const cfg = app.vault.getConfig;   // Settings → Editor → Always focus new tabs (not in the public API: without it, focus the tab)
     if (typeof cfg === "function" && cfg.call(app.vault, "focusNewTab") === false) background = true; }
   else if (!leaf) leaf = ws.getLeaf("split", "vertical");
   if (background && leaf.view && leaf.view.file === file) return newTab ? noteLeaf : leaf;   // already showing it
-  void leaf.openFile(file, background ? { active: false } : undefined);   // in the background the map keeps focus
+  const opened = leaf.openFile(file, background ? { active: false } : undefined);   // in the background the map keeps focus
+  if (background && back && back !== leaf) void opened.then(() => ws.setActiveLeaf(back, { focus: true }));
   if (!background) void ws.revealLeaf(leaf);
   return newTab ? noteLeaf : leaf;
 }
