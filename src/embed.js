@@ -52,7 +52,7 @@ class EmbedCore {
       store: embedStore(this.plugin.store), embed: true,
       isActive: () => this.box.isConnected && this.box.contains(document.activeElement || null),
       openNote: (p, t, b) => { let own = null; this.plugin.app.workspace.iterateAllLeaves(l => { if (!own && l.view && l.view.containerEl && l.view.containerEl.contains(this.box)) own = l; });
-        this.noteLeaf = openBeside(this.plugin.app, own, this.noteLeaf, p, t, b); },
+        this.noteLeaf = openBeside(this.plugin.app, own, this.noteLeaf, p, t, b, this.plugin.settings.newTabWhere); },
     });
     if (!this.map) return;
     if (spec && this.map.showSaved) { const ok = await this.map.showSaved(spec); if (!ok && typeof spec === "string") this.box.createDiv({ cls: "ivm-embed-miss", text: `No saved view called “${spec}”. Showing the map as it is.` }); }

@@ -47,6 +47,7 @@ export const DEFAULTS = {
   mapFolders: [],         // every note in these folders counts as a map
   mapCollections: ["Maps", "Views"],   // notes listed in these collections count as maps
   upProps: ["up"], relatedProps: ["related"], collectionProps: ["collections"], rankProps: ["rank"],   // property names (any capitalization); a note may use any of a list
+  newTabWhere: "left",    // where ⌘-click and middle-click open a note: main, left, left-bottom, right, right-bottom
   mdLinks: false,         // also count markdown links to notes ([text](Note.md)); off by default
   fileDates: true,        // a note with no created date and no date in its name is dated by when its file was made
   l5Top: 0,               // the N highest-scoring notes become Level 5; 0 = scale with the vault

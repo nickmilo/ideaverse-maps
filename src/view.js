@@ -131,11 +131,12 @@ export class MapView extends ItemView {
     return normalizePath(d ? `${d}/${SAVED_NAME}` : SAVED_NAME);
   }
 
-  openNote(path, newTab, background) { this.plugin.ownOpenT = Date.now(); this.noteLeaf = openBeside(this.app, this.leaf, this.noteLeaf, path, newTab, background); }
+  openNote(path, newTab, background) { this.plugin.ownOpenT = Date.now(); this.noteLeaf = openBeside(this.app, this.leaf, this.noteLeaf, path, newTab, background, this.plugin.settings.newTabWhere); }
 }
 
-/** Open a note from the map: in one note pane beside it, reused (a new tab when asked). Returns the pane used. */
-export function openBeside(app, ownLeaf, noteLeaf, path, newTab, background) {
+/** Open a note from the map: in one note pane beside it, reused (a new tab when asked). Returns the pane used.
+    where (Settings → Opening notes): where ⌘-click and middle-click put the new tab: "main", "left", "left-bottom", "right" or "right-bottom". */
+export function openBeside(app, ownLeaf, noteLeaf, path, newTab, background, where) {
   const file = app.vault.getAbstractFileByPath(path);
   if (!(file instanceof TFile)) return noteLeaf;
   const ws = app.workspace, notes = ws.getLeavesOfType("markdown");
@@ -143,20 +144,36 @@ export function openBeside(app, ownLeaf, noteLeaf, path, newTab, background) {
   const shown = l => { const el = l.view && l.view.containerEl; return !!el && el.isConnected && el.offsetParent !== null; };
   const beside = l => l !== ownLeaf && (!ownLeaf || l.parent !== ownLeaf.parent) && shown(l);
   let leaf = notes.includes(noteLeaf) && beside(noteLeaf) ? noteLeaf : notes.find(beside);
-  let back = null;   // the tab to hand focus back to when a new tab opens in the background
   if (newTab === "split") leaf = ws.getLeaf("split", "vertical");   // ⌘⌥-click: a split to the right, as in Obsidian (0.8.189)
-  else if (newTab) {   // ⌘-click or middle-click: a new tab in the main window, beside its most recent tab, as Obsidian opens links
-    back = ownLeaf || ws.getMostRecentLeaf();   // making the tab activates it
-    const ref = ws.getMostRecentLeaf(ws.rootSplit), group = ref && ref.parent;
-    leaf = group && Array.isArray(group.children) ? ws.createLeafInParent(group, group.children.indexOf(ref) + 1) : ws.getLeaf("tab");
+  else if (newTab) {   // ⌘-click or middle-click: a new tab where Settings says (the left sidebar unless changed, so the map stays in view)
     const cfg = app.vault.getConfig;   // Settings → Editor → Always focus new tabs (not in the public API: without it, focus the tab)
-    if (typeof cfg === "function" && cfg.call(app.vault, "focusNewTab") === false) background = true; }
+    if (typeof cfg === "function" && cfg.call(app.vault, "focusNewTab") === false) background = true;
+    leaf = newTabLeaf(ws, where || "left", background, ownLeaf); }
   else if (!leaf) leaf = ws.getLeaf("split", "vertical");
   if (background && leaf.view && leaf.view.file === file) return newTab ? noteLeaf : leaf;   // already showing it
-  const opened = leaf.openFile(file, background ? { active: false } : undefined);   // in the background the map keeps focus
-  if (background && back && back !== leaf) void opened.then(() => ws.setActiveLeaf(back, { focus: true }));
+  void leaf.openFile(file, background ? { active: false } : undefined);   // in the background the map keeps focus
   if (!background) void ws.revealLeaf(leaf);
   return newTab ? noteLeaf : leaf;
+}
+/** A new, empty tab in the main window or in the top or bottom pane of a sidebar. In the background it's added behind the tab
+    showing there, and focus goes back to where it was, all before the next paint, so nothing blinks (as a base opens ⌘-clicked notes). */
+function newTabLeaf(ws, where, background, ownLeaf) {
+  const side = where.startsWith("left") ? ws.leftSplit : where.startsWith("right") ? ws.rightSplit : null, bottom = where.endsWith("-bottom");
+  const tabsOf = sp => (sp && Array.isArray(sp.children) ? sp.children : []).filter(c => Array.isArray(c.children));
+  const back = ownLeaf || ws.getMostRecentLeaf();
+  let group, ref;
+  if (!side) { ref = ws.getMostRecentLeaf(ws.rootSplit); group = ref && ref.parent; }
+  else { const g = tabsOf(side); group = bottom ? g[1] : g[0];
+    if (!group && bottom && g[0] && g[0].children[0]) {   // no bottom pane yet: split the top one
+      const leaf = ws.createLeafBySplit(g[0].children[0], "horizontal"); if (background && back) ws.setActiveLeaf(back, { focus: true }); return leaf; }
+    if (!group) { const leaf = side === ws.leftSplit ? ws.getLeftLeaf(false) : ws.getRightLeaf(false); if (background && back) ws.setActiveLeaf(back, { focus: true }); return leaf; } }
+  if (!group || !Array.isArray(group.children)) return ws.getLeaf("tab");
+  const shownBefore = group.children[group.currentTab] || null;   // the tab showing in that pane now
+  const at = ref && group.children.includes(ref) ? group.children.indexOf(ref) + 1 : group.children.length;
+  const leaf = ws.createLeafInParent(group, at);   // this shows and activates the new tab…
+  if (background) { if (shownBefore && typeof group.selectTab === "function") group.selectTab(shownBefore);   // …so put things back, before the next paint
+    if (back) ws.setActiveLeaf(back, { focus: true }); }
+  return leaf;
 }
 
 /** Scan (or reuse the scan), then mount a map into el. owner: the MapView or Bases view that hosts it (a Component with app, plugin). */
