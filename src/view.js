@@ -144,7 +144,11 @@ export function openBeside(app, ownLeaf, noteLeaf, path, newTab, background) {
   const beside = l => l !== ownLeaf && (!ownLeaf || l.parent !== ownLeaf.parent) && shown(l);
   let leaf = notes.includes(noteLeaf) && beside(noteLeaf) ? noteLeaf : notes.find(beside);
   if (newTab === "split") leaf = ws.getLeaf("split", "vertical");   // ⌘⌥-click: a split to the right, as in Obsidian (0.8.189)
-  else if (newTab) leaf = ws.getLeftLeaf(false) || ws.getLeaf("tab");   // ⌘-click: a new tab in the left sidebar, so the map stays in view
+  else if (newTab) {   // ⌘-click or middle-click: a new tab in the main window, beside its most recent tab, as Obsidian opens links
+    const ref = ws.getMostRecentLeaf(ws.rootSplit), group = ref && ref.parent;
+    leaf = group && Array.isArray(group.children) ? ws.createLeafInParent(group, group.children.indexOf(ref) + 1) : ws.getLeaf("tab");
+    const cfg = app.vault.getConfig;   // Settings → Editor → Always focus new tabs (not in the public API: without it, focus the tab)
+    if (typeof cfg === "function" && cfg.call(app.vault, "focusNewTab") === false) background = true; }
   else if (!leaf) leaf = ws.getLeaf("split", "vertical");
   if (background && leaf.view && leaf.view.file === file) return newTab ? noteLeaf : leaf;   // already showing it
   void leaf.openFile(file, background ? { active: false } : undefined);   // in the background the map keeps focus

@@ -2053,7 +2053,8 @@ function drawLcYear(){ LCYH = []; LCYCARDS = []; if (view !== "lincal" || lcGrid
   ctx.restore(); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; }
 const lcAt = (x, y) => { for (const h of LCYH) if (x >= h[0] && x <= h[0] + h[2] && y >= h[1] && y <= h[1] + h[3]) return h[4]; return null; };
 cv.addEventListener("pointermove", e => { if (view !== "lincal") return; const h = lcAt(e.offsetX, e.offsetY), same = (h && LCYHOV && h.k === LCYHOV.k && h.v === LCYHOV.v && h.y === LCYHOV.y) || (!h && !LCYHOV); if (!same) { LCYHOV = h; cv.classList.toggle("hot", !!h); draw(); } });
-cv.addEventListener("pointerdown", e => { if (view !== "lincal" || e.button !== 0) return; const h = lcAt(e.offsetX, e.offsetY); if (!h) return; e.stopImmediatePropagation(); e.preventDefault();
+cv.addEventListener("pointerdown", e => { if (view !== "lincal" || (e.button !== 0 && e.button !== 1)) return; const h = lcAt(e.offsetX, e.offsetY); if (!h) return; e.stopImmediatePropagation(); e.preventDefault();
+  if (e.button === 1) { if (h.k === "n" || h.k === "t") openAs(h.v, "tab"); return; }   // middle-click a note in the list: a new tab
   if (h.k === "m") { LCPIN = LCPIN && LCPIN.v === h.v && LCPIN.y === h.y ? null : { v: h.v, y: h.y }; draw(); return; }
   if (h.k === "x") { LCXO = !LCXO; draw(); return; }
   const j = h.v; if (j >= 0) { if (openAs(j, openKind(e))) return; if (vis[j]) navTo(j); if (following) toEditor(j); else if (host.openNote && !vis[j]) host.openNote(N[j].path, false, true); } }, { capture: true });
@@ -5503,6 +5504,7 @@ const end = e => { pts.delete(e.pointerId);
     const a = chordArcAt(e.offsetX, e.offsetY); chPin = a >= 0 && a !== chPin ? a : -1; draw(); if (chPin >= 0) showArcTip(chPin); else { tip.hidden = true; tip.classList.remove("arc"); } if (a >= 0) { cv.classList.remove("drag"); drag = null; return; } }
   if (pts.size === 0) { cv.classList.remove("drag"); if (drag && drag.orbit && moved) { buildGrid(); if (geo3On()) g3Keep(); else if (sphOn()) csKeep(); else if (domeOn()) domeKeep(); else save("iv-cam3", [yaw3, pitch3]); } if (drag && !moved && drag.btn !== 2) { const i = pick(e.offsetX, e.offsetY); if (pplOn() && pplClick(i, e.offsetX, e.offsetY)) { drag = null; return; }
     { const h = chartPostAt(e.offsetX, e.offsetY); if (h >= 0) { if (focus >= 0 || focusArmed) navTo(h); else { select(h); if (!S3D) flyTo(h, true); } drag = null; return; } }   // in Focus, the signpost's note becomes the focus, with all its links   // Star Chart: a signpost takes you to its hub
+  if (i >= 0 && drag.btn === 1) { openAs(i, "tab"); drag = null; return; }   // middle-click: a new tab, as ⌘-click
   if (i >= 0 && shiftLink(i, e)) { drag = null; return; }
   if (i >= 0 && openKind(e)) { openAs(i, openKind(e)); drag = null; return; }   // ⌘-click a new tab (orb), ⌘⌥-click the support note (0.8.189)
   if (i >= 0 && (focus >= 0 || focusArmed)) navTo(i); else { select(i); if (i >= 0 && (Platform.isMobile || (view === "stars" && LH.some(q => q[5] != null && q[4] === i && e.offsetX >= q[0] && e.offsetX <= q[0] + q[2] && e.offsetY >= q[1] && e.offsetY <= q[1] + q[3])))) flyTo(i, true); else if (i >= 0) nudgeTo(i); } toEditor(i); } drag = null; } };   // Starfield: a galaxy's name flies you into it
