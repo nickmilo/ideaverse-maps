@@ -51,6 +51,11 @@ export class MapsSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("Markdown links").setDesc("Also count markdown-style links to notes, [text](folder/Note.md), the kind some tools write. Off by default: most vaults link with [[wikilinks]].")
       .addToggle(t => t.setValue(!!s.mdLinks).onChange(async v => { s.mdLinks = v; await save(); }));
 
+    new Setting(containerEl).setName("Opening notes").setHeading();
+    new Setting(containerEl).setName("New tab").setDesc("Where Ctrl-click (⌘-click on a Mac) and middle-click on a note open it. It opens in the background when “Always focus new tabs” is off in the editor settings.")
+      .addDropdown(d => d.addOptions({ left: "Left sidebar, top", "left-bottom": "Left sidebar, bottom", right: "Right sidebar, top", "right-bottom": "Right sidebar, bottom", main: "Main window" })
+        .setValue(s.newTabWhere || "left").onChange(async v => { s.newTabWhere = v; await p.saveSettings(); }));
+
     new Setting(containerEl).setName("Emoji labels").setHeading();
     new Setting(containerEl).setName("Base").setDesc("A base with a column of emojis per note (a formula that picks one by folder, say). Linear Calendar can show them beside the dots. Empty: a base called Recents, if there is one.")
       .addText(t => t.setPlaceholder("Atlas/Bases/Recents.base").setValue(s.emojiBase || "").onChange(async v => { s.emojiBase = v.trim(); await p.saveSettings(); }));

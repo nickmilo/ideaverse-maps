@@ -1,5 +1,5 @@
 import { BaseQ, NeedThis, Unsupported } from "./baseq.js";
-import { Component, FuzzySuggestModal, ItemView, MarkdownRenderer, MarkdownView, Modal, Notice, Platform, TFile, TFolder, normalizePath } from "obsidian";
+import { Component, FuzzySuggestModal, ItemView, MarkdownRenderer, MarkdownView, Modal, Notice, Platform, TFile, TFolder, WorkspaceLeaf, WorkspaceTabs, normalizePath } from "obsidian";
 
 /** Pick a folder in the vault, or type a new one (resolves null if closed without choosing). */
 const SAVED_NAME = "Maps of the Ideaverse - saved views.json";
@@ -131,11 +131,12 @@ export class MapView extends ItemView {
     return normalizePath(d ? `${d}/${SAVED_NAME}` : SAVED_NAME);
   }
 
-  openNote(path, newTab, background) { this.plugin.ownOpenT = Date.now(); this.noteLeaf = openBeside(this.app, this.leaf, this.noteLeaf, path, newTab, background); }
+  openNote(path, newTab, background) { this.plugin.ownOpenT = Date.now(); this.noteLeaf = openBeside(this.app, this.leaf, this.noteLeaf, path, newTab, background, this.plugin.settings.newTabWhere); }
 }
 
-/** Open a note from the map: in one note pane beside it, reused (a new tab when asked). Returns the pane used. */
-export function openBeside(app, ownLeaf, noteLeaf, path, newTab, background) {
+/** Open a note from the map: in one note pane beside it, reused (a new tab when asked). Returns the pane used.
+    where (Settings → Opening notes): where ⌘-click and middle-click put the new tab: "main", "left", "left-bottom", "right" or "right-bottom". */
+export function openBeside(app, ownLeaf, noteLeaf, path, newTab, background, where) {
   const file = app.vault.getAbstractFileByPath(path);
   if (!(file instanceof TFile)) return noteLeaf;
   const ws = app.workspace, notes = ws.getLeavesOfType("markdown");
@@ -144,12 +145,39 @@ export function openBeside(app, ownLeaf, noteLeaf, path, newTab, background) {
   const beside = l => l !== ownLeaf && (!ownLeaf || l.parent !== ownLeaf.parent) && shown(l);
   let leaf = notes.includes(noteLeaf) && beside(noteLeaf) ? noteLeaf : notes.find(beside);
   if (newTab === "split") leaf = ws.getLeaf("split", "vertical");   // ⌘⌥-click: a split to the right, as in Obsidian (0.8.189)
-  else if (newTab) leaf = ws.getLeftLeaf(false) || ws.getLeaf("tab");   // ⌘-click: a new tab in the left sidebar, so the map stays in view
+  else if (newTab) {   // ⌘-click or middle-click: a new tab where Settings says (the left sidebar unless changed, so the map stays in view)
+    const cfg = app.vault.getConfig;   // Settings → Editor → Always focus new tabs (not in the public API: without it, focus the tab)
+    if (typeof cfg === "function" && cfg.call(app.vault, "focusNewTab") === false) background = true;
+    leaf = newTabLeaf(ws, where || "left", background, ownLeaf); }
   else if (!leaf) leaf = ws.getLeaf("split", "vertical");
   if (background && leaf.view && leaf.view.file === file) return newTab ? noteLeaf : leaf;   // already showing it
   void leaf.openFile(file, background ? { active: false } : undefined);   // in the background the map keeps focus
   if (!background) void ws.revealLeaf(leaf);
   return newTab ? noteLeaf : leaf;
+}
+/** A new, empty tab in the main window or in the top or bottom pane of a sidebar. In the background it's added behind the tab
+    showing there, and focus goes back to the map, all before the next paint, so nothing blinks (as a base opens ⌘-clicked notes). */
+function newTabLeaf(ws, where, background, ownLeaf) {
+  const side = where.startsWith("left") ? ws.leftSplit : where.startsWith("right") ? ws.rightSplit : null, bottom = where.endsWith("-bottom");
+  // focus goes back only to the map's own tab, and only while it's still open (a map in a hover popover has none)
+  const restore = () => { if (background && ownLeaf && ownLeaf.parent && ownLeaf.view && ownLeaf.view.containerEl && ownLeaf.view.containerEl.isConnected) ws.setActiveLeaf(ownLeaf, { focus: true }); };
+  const fallback = () => { const leaf = ws.getLeaf("tab"); restore(); return leaf; };
+  // a collapsed sidebar opens so the note can be seen, and shows the new tab (the map keeps focus)
+  const hidden = !!(side && side.collapsed); if (hidden && typeof side.expand === "function") side.expand();
+  let group, ref;
+  if (!side) { ref = ownLeaf && ownLeaf.getRoot() === ws.rootSplit ? ownLeaf : ws.getMostRecentLeaf(ws.rootSplit); group = ref && ref.parent; }
+  else { const g = (Array.isArray(side.children) ? side.children : []).filter(c => c instanceof WorkspaceTabs);   // a sidebar's stacked panes (a phone's drawer has none)
+    group = bottom ? (g.length > 1 ? g[g.length - 1] : null) : g[0];
+    if (!group && bottom && g[0] && g[0].children[0] instanceof WorkspaceLeaf) {   // no bottom pane yet: split the top one
+      const leaf = ws.createLeafBySplit(g[0].children[0], "horizontal"); restore(); return leaf; }
+    if (!group) { const leaf = side === ws.leftSplit ? ws.getLeftLeaf(false) : ws.getRightLeaf(false); if (!leaf) return fallback(); restore(); return leaf; } }
+  if (!(group instanceof WorkspaceTabs)) return fallback();
+  const shownBefore = group.children[group.currentTab] || null;   // the tab showing in that pane now
+  const at = ref && group.children.includes(ref) ? group.children.indexOf(ref) + 1 : group.children.length;
+  const leaf = ws.createLeafInParent(group, at);   // this shows and activates the new tab…
+  if (background) { if (shownBefore && !hidden && typeof group.selectTab === "function") group.selectTab(shownBefore);   // …so put things back, before the next paint
+    restore(); }
+  return leaf;
 }
 
 /** Scan (or reuse the scan), then mount a map into el. owner: the MapView or Bases view that hosts it (a Component with app, plugin). */
