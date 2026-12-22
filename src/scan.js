@@ -280,7 +280,7 @@ export async function scanVault(adapter, settings, onProgress) {
       const lvl = (mp && ml >= C.l4MapLinks) || sc >= C.promoteL4 ? 4 : mp || sc >= C.promoteL3 ? 3 : get(aIn, p).size || get(aOut, p).size ? 2 : 1;
       const why = lvl === 4 ? (mp && ml >= C.l4MapLinks ? "map linking maps" : "highly linked") : lvl === 3 ? (mp ? "higher-order note" : "highly linked") : lvl === 2 ? "linked" : "no links";
       nodes.push({ id: j, path: p, title: i.title, ace: ARCHIVE.split("/")[0], sub: ARCHIVE, created: "", date: i.date, rank: null, collections: [], p: { w: i.w, kb: i.kb, sf: i.sf },
-        body_in: get(aIn, p).size, body_out: get(aOut, p).size, up_in: 0, coll_in: 0, series: 0, density: i.density, is_map: mp, named: !!i.named_map, maps_linked: ml,
+        body_in: get(aIn, p).size, body_out: get(aOut, p).size, up_in: 0, coll_in: 0, series: 0, density: i.density, is_map: mp, maps_linked: ml,
         score: sc, level: lvl, why, archive: true, s: [get(aIn, p).size, get(aOut, p).size, 0, 0], home: false, lk: !!(get(aIn, p).size || get(aOut, p).size) });
       for (const q of sorted(get(aOut, p))) { const k = aIdx.has(q) ? aIdx.get(q) : idx.get(q); if (k != null) edges.push([j, k, 3]); } }
   }

@@ -4953,7 +4953,7 @@ function render(){
       ctx.globalAlpha = lit && !lit.has(i) && dim < 1 ? (sel >= 0 ? .3 : .75) : 1;
       ctx.beginPath(); shape(lv, x, y, r);
       if (ARCH[i]) { ctx.fillStyle = css.bg; ctx.fill(); ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.stroke(); }
-      else if (MARKE && !N[i].named && !N[i].home) { const a = ctx.globalAlpha; ctx.globalAlpha = a*.35; ctx.fillStyle = g; ctx.fill(); ctx.globalAlpha = a; ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.stroke(); }   // up here by links alone: pale, with a colored edge
+      else if (MARKE && !N[i].named && !N[i].home) { const a = ctx.globalAlpha; ctx.fillStyle = css.bg; ctx.fill(); ctx.globalAlpha = a*.35; ctx.fillStyle = g; ctx.fill(); ctx.globalAlpha = a; ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.stroke(); }   // up here by links alone: pale, with a colored edge
       else { ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = css.bg; ctx.stroke(); }
     }
   }
@@ -8406,12 +8406,12 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
     const dg = row.createDiv({ cls: "seg mdeg", attr: { role: "group", "aria-label": "Steps out" } }); const dbs = [1, 2].map(v => { const b_ = dg.createEl("button", { text: v === 1 ? "1 step" : "2 steps", attr: { type: "button", title: v === 1 ? "The MOC and the notes linked to or from it" : "…and the notes linked to those" } }); b_.onclick = e => { e.stopPropagation(); MDEG = v; save("iv-mocdeg", v); syncD(); applyMS(); }; return [b_, v]; });
     const syncD = () => { for (const [b_, v] of dbs) b_.setAttribute("aria-pressed", String(v === MDEG)); }; syncD();
     const ml = mc.createDiv({ cls: "mlist blist mlistf" });
-    // with Tell maps from busy notes on, only named maps and home notes (and any already picked) are listed
-    const MOCS = []; for (let i = 0; i < n; i++) if (N[i].level >= 3 && !ARCH[i] && (!MARKE || N[i].named || N[i].home || MOCSEL.includes(N[i].path))) MOCS.push(i);
+    const MOCS = []; for (let i = 0; i < n; i++) if (N[i].level >= 3 && !ARCH[i]) MOCS.push(i);
+    const elig = i => !MARKE || N[i].named || N[i].home;   // with Tell maps from busy notes on, only named maps and home notes are offered (a picked note always shows)
     MOCS.sort((a_, b_) => N[b_].level - N[a_].level || (out[b_].length + inn[b_].length) - (out[a_].length + inn[a_].length) || N[a_].title.localeCompare(N[b_].title));
     const render = () => { ml.empty(); const q_ = (mq.value || "").trim().toLowerCase(); const on_ = new Set(MOCSEL);
-      const rows = MOCS.filter(i => on_.has(N[i].path) || !q_ || N[i].title.toLowerCase().includes(q_)); rows.sort((a_, b_) => on_.has(N[b_].path) - on_.has(N[a_].path));
-      if (!MOCS.length) { ml.createDiv({ cls: "pn", text: MARKE ? "No maps yet (notes in a map folder or collection, or with MOC in the title)." : "No maps yet (notes at Level 3 and up)." }); return; } if (!rows.length) { ml.createDiv({ cls: "pn", text: "No match." }); return; }
+      const rows = MOCS.filter(i => on_.has(N[i].path) || (elig(i) && (!q_ || N[i].title.toLowerCase().includes(q_)))); rows.sort((a_, b_) => on_.has(N[b_].path) - on_.has(N[a_].path));
+      if (!MOCS.some(i => on_.has(N[i].path) || elig(i))) { ml.createDiv({ cls: "pn", text: MARKE ? "No maps yet (notes in a map folder or collection, or with MOC in the title)." : "No maps yet (notes at Level 3 and up)." }); return; } if (!rows.length) { ml.createDiv({ cls: "pn", text: "No match." }); return; }
       for (const i of rows.slice(0, 250)) { const l = ml.createEl("label", { cls: "bqv" }); const cb = l.createEl("input", { type: "checkbox" }); cb.checked = on_.has(N[i].path);
         l.createSpan({ cls: "t", text: N[i].title }); l.createSpan({ cls: "m", text: "L" + N[i].level + " · " + (out[i].length + inn[i].length) });
         cb.onchange = () => { MOCSEL = cb.checked ? [...MOCSEL, N[i].path] : MOCSEL.filter(x => x !== N[i].path); save("iv-mocs", MOCSEL); applyMS(); render(); }; }
