@@ -1,7 +1,7 @@
 import { PluginSettingTab, Setting, TFolder, normalizePath } from "obsidian";
 import { DEFAULTS, dateKeys, isTag } from "./scan.js";
 
-const list = v => String(v || "").split(/[\n,]/).map(s => s.trim()).filter(Boolean).map(s => isTag(s) ? s : normalizePath(s)).filter(s => s && s !== "/");   // folders, and #tags kept as written
+const list = v => String(v || "").split(/[\n,]/).map(s => s.trim()).filter(Boolean).map(s => isTag(s) ? s.replace(/\/+$/, "") : normalizePath(s)).filter(s => s && s !== "/");   // folders, and #tags kept as written
 
 /** Sensible first-run settings, read from the vault's folders and note names. */
 export function detectDefaults(app) {
@@ -22,13 +22,15 @@ export class MapsSettingTab extends PluginSettingTab {
     const save = async () => { await p.saveSettings(); p.setDirty(); p.graph = null; };
     // a line under folder fields naming any folder or #tag that isn't in the vault (capitals don't matter; a tag counts if it or a tag nested under it is used)
     const folders = new Set(this.app.vault.getAllLoadedFiles().filter(f => f instanceof TFolder).map(f => f.path.toLowerCase()));
-    const tags = Object.keys(this.app.metadataCache.getTags() || {}).map(t => t.toLowerCase()), tagUsed = v => { const w = v.toLowerCase(); return tags.some(t => t === w || t.startsWith(w + "/")); };
-    const check = (setting, vals) => { const miss = vals.filter(v => isTag(v) ? !tagUsed(v) : !folders.has(v.toLowerCase()));
+    let tags = null; const tagUsed = v => { const mc = this.app.metadataCache;   // getTags isn't in the public API: without it, take the tag as found
+      if (!tags) { if (typeof mc.getTags !== "function") return true; tags = Object.keys(mc.getTags() || {}).map(t => t.toLowerCase()); }
+      const w = v.toLowerCase(); return tags.some(t => t === w || t.startsWith(w + "/")); };
+    const check = (setting, vals, tagsOk) => { const miss = vals.filter(v => tagsOk && isTag(v) ? !tagUsed(v) : !folders.has(v.toLowerCase()));
       let el = setting.descEl.querySelector(".ivm-miss"); if (!el) el = setting.descEl.createDiv({ cls: "ivm-miss mod-warning" });
       el.setText(miss.length ? `Not found in this vault: ${miss.join(", ")}` : ""); };
     const folderList = (name, desc, key) => { const st = new Setting(containerEl).setName(name).setDesc(desc); st.addTextArea(t => t
       .setPlaceholder("Folder/path or #tag, one per line").setValue((s[key] || []).join("\n"))
-      .onChange(async v => { s[key] = list(v); check(st, s[key]); await save(); })); check(st, s[key] || []); return st; };
+      .onChange(async v => { s[key] = list(v); check(st, s[key], true); await save(); })); check(st, s[key] || [], true); return st; };
     const folderOne = (name, desc, key) => { const st = new Setting(containerEl).setName(name).setDesc(desc); st.addText(t => t
       .setPlaceholder("Folder/path").setValue(s[key] || "")
       .onChange(async v => { s[key] = list(v)[0] || ""; check(st, s[key] ? [s[key]] : []); await save(); })); check(st, s[key] ? [s[key]] : []); return st; };
