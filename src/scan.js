@@ -47,6 +47,7 @@ export const DEFAULTS = {
   mapFolders: [],         // every note in these folders counts as a map
   mapCollections: ["Maps", "Views"],   // notes listed in these collections count as maps
   upProps: ["up"], relatedProps: ["related"], collectionProps: ["collections"], rankProps: ["rank"],   // property names (any capitalization); a note may use any of a list
+  markEarned: false,      // draw Level 3+ notes that got there by links alone pale, so named maps stand out
   mdLinks: false,         // also count markdown links to notes ([text](Note.md)); off by default
   fileDates: true,        // a note with no created date and no date in its name is dated by when its file was made
   l5Top: 0,               // the N highest-scoring notes become Level 5; 0 = scale with the vault
@@ -251,7 +252,7 @@ export async function scanVault(adapter, settings, onProgress) {
     return { id: idx.get(p), path: p, mt: mtime.get(p) || 0, title: i.title, ace: p.includes("/") ? parts[0] : "(root)", sub: parts.length > 2 ? parts.slice(0, 2).join("/") : parts[0],
       created: i.created, date: i.date, rank: i.rank, collections: i.collections, tags: i.tags && i.tags.length ? i.tags : undefined, p: i.props,
       body_in: cnt(allIn(p)), body_out: cnt(allOut(p)), up_in: cnt(get(upIn, p)), coll_in: cnt(get(collIn, p)),
-      series: series.get(p) || 0, density: i.density, is_map: i.is_map, maps_linked: i.maps_linked, score: i.score, level: i.level, why: i.why,
+      series: series.get(p) || 0, density: i.density, is_map: i.is_map, named: !!i.named_map, maps_linked: i.maps_linked, score: i.score, level: i.level, why: i.why,
       s: [effIn.get(p), effOut.get(p), get(upIn, p).size, get(collIn, p).size], home: homes.has(p),
       lk: !!anyLink(p) }; });
 
@@ -285,7 +286,7 @@ export async function scanVault(adapter, settings, onProgress) {
   }
 
   return { generated: new Date().toISOString().slice(0, 19), vault: adapter.vaultName || "Vault",
-    settings: { axis_props: C.axisProps || [], date_props: C.dateProps || ["created"], exclude: C.exclude, moc_only: C.privateFolders, home_notes: C.homeNotes, l5_top: L5, l4_map_links: C.l4MapLinks, l3_min_out: C.l3MinOut,
+    settings: { mark_earned: !!C.markEarned, axis_props: C.axisProps || [], date_props: C.dateProps || ["created"], exclude: C.exclude, moc_only: C.privateFolders, home_notes: C.homeNotes, l5_top: L5, l4_map_links: C.l4MapLinks, l3_min_out: C.l3MinOut,
       l3_density: C.l3Density, promote_l4: C.promoteL4, promote_l3: C.promoteL3, nav_jaccard: C.navJaccard, weights: W, map_folders: C.mapFolders,
       map_collections: C.mapCollections, packs: PACKS, archive: ARCHIVE },
     nodes, edges, unresolved, dropped: dropped.length };

@@ -294,6 +294,7 @@ const DEF = { w: {in: 1, out: .6, up: .3, both: .8, coll: 0}, top: 25, l4: 6.5, 
   if (s.l5_top) DEF.top = s.l5_top; if (s.promote_l4) DEF.l4 = s.promote_l4; if (s.promote_l3) DEF.l3 = s.promote_l3; }
 let S = JSON.parse(JSON.stringify(DEF)); { const sv = pref("iv-score", null); if (sv && sv.w) { delete sv.w.reach; S = Object.assign(S, sv, {w: Object.assign({}, DEF.w, sv.w)}); } }   // reach was tried and removed (Oct 11)
 const L4_MAPS = (D.settings && D.settings.l4_map_links) || 3;
+const MARKE = !!(D.settings && D.settings.mark_earned);   // Settings → Tell maps from busy notes: a note up here by links alone is drawn pale
 const r3 = v => Math.round(v*1000)/1000;
 // Balance levels by vault size (0.8.9): Level 4 starts at the top 2% of linked notes by score and Level 3 at the top 5%, the shape a large,
 // well-linked ideaverse has with the fixed cut-offs, so a small one gets all five levels too. Off: the cut-offs in Scoring.
@@ -4952,6 +4953,7 @@ function render(){
       ctx.globalAlpha = lit && !lit.has(i) && dim < 1 ? (sel >= 0 ? .3 : .75) : 1;
       ctx.beginPath(); shape(lv, x, y, r);
       if (ARCH[i]) { ctx.fillStyle = css.bg; ctx.fill(); ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.stroke(); }
+      else if (MARKE && !N[i].named && !N[i].home) { const a = ctx.globalAlpha; ctx.fillStyle = css.bg; ctx.fill(); ctx.globalAlpha = a*.35; ctx.fillStyle = g; ctx.fill(); ctx.globalAlpha = a; ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.stroke(); }   // up here by links alone: pale, with a colored edge
       else { ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = css.bg; ctx.stroke(); }
     }
   }
@@ -8405,10 +8407,11 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
     const syncD = () => { for (const [b_, v] of dbs) b_.setAttribute("aria-pressed", String(v === MDEG)); }; syncD();
     const ml = mc.createDiv({ cls: "mlist blist mlistf" });
     const MOCS = []; for (let i = 0; i < n; i++) if (N[i].level >= 3 && !ARCH[i]) MOCS.push(i);
+    const elig = i => !MARKE || N[i].named || N[i].home;   // with Tell maps from busy notes on, only named maps and home notes are offered (a picked note always shows)
     MOCS.sort((a_, b_) => N[b_].level - N[a_].level || (out[b_].length + inn[b_].length) - (out[a_].length + inn[a_].length) || N[a_].title.localeCompare(N[b_].title));
     const render = () => { ml.empty(); const q_ = (mq.value || "").trim().toLowerCase(); const on_ = new Set(MOCSEL);
-      const rows = MOCS.filter(i => on_.has(N[i].path) || !q_ || N[i].title.toLowerCase().includes(q_)); rows.sort((a_, b_) => on_.has(N[b_].path) - on_.has(N[a_].path));
-      if (!MOCS.length) { ml.createDiv({ cls: "pn", text: "No maps yet (notes at Level 3 and up)." }); return; } if (!rows.length) { ml.createDiv({ cls: "pn", text: "No match." }); return; }
+      const rows = MOCS.filter(i => on_.has(N[i].path) || (elig(i) && (!q_ || N[i].title.toLowerCase().includes(q_)))); rows.sort((a_, b_) => on_.has(N[b_].path) - on_.has(N[a_].path));
+      if (!MOCS.some(i => on_.has(N[i].path) || elig(i))) { ml.createDiv({ cls: "pn", text: MARKE ? "No maps yet (notes in a map folder or collection, or with MOC in the title)." : "No maps yet (notes at Level 3 and up)." }); return; } if (!rows.length) { ml.createDiv({ cls: "pn", text: "No match." }); return; }
       for (const i of rows.slice(0, 250)) { const l = ml.createEl("label", { cls: "bqv" }); const cb = l.createEl("input", { type: "checkbox" }); cb.checked = on_.has(N[i].path);
         l.createSpan({ cls: "t", text: N[i].title }); l.createSpan({ cls: "m", text: "L" + N[i].level + " · " + (out[i].length + inn[i].length) });
         cb.onchange = () => { MOCSEL = cb.checked ? [...MOCSEL, N[i].path] : MOCSEL.filter(x => x !== N[i].path); save("iv-mocs", MOCSEL); applyMS(); render(); }; }
