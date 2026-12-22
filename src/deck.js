@@ -3,11 +3,11 @@
    (click to swap back); a pinned sidekick note below it (a MOC, usually). Each support and the sidekick has a links drawer that slides out over its
    right side. The Mini Deck is the primary note alone with its drawer, made to pop out into its own window for meetings.
    Each Deck tab keeps its own notes in its own saved state, so a Mini and the full Deck (and the main map) never fight over settings. */
-import { ItemView, MarkdownRenderer, Menu, Notice, Platform, TFile, normalizePath, setIcon } from "obsidian";
+import { ItemView, MarkdownRenderer, Menu, Notice, Platform, TFile, getAllTags, normalizePath, setIcon } from "obsidian";
 import { FolderPicker, NotePicker } from "./view.js";
 import { BaseQ } from "./baseq.js";
 import { LEAD_EMO, LINKHELP, LVGRAD, spotInfo, spotRender, spotSub } from "./spot.js";
-import { dateKeys, parseDay } from "./scan.js";
+import { dateKeys, hasTag, isTag, parseDay } from "./scan.js";
 
 export const DECK_TYPE = "ideaverse-deck";
 
@@ -495,9 +495,11 @@ export class RecentsPaneView extends LinksPaneView {
   followed() { const box = this.contentEl; if (!box.querySelector(".ivd-row")) { this.render(); return; } for (const r of box.querySelectorAll(".ivd-row")) r.toggleClass("ivd-cur", r.dataset.path === this.cur); }
   touched(f) { const r = this.contentEl.querySelector(".ivd-lklist .ivd-row"); if (f && this.topPath === f.path && r && r.dataset.path === f.path) { const n = r.querySelector(".ivd-n"); if (n && this.opt("age")) n.setText(this.age(f.stat.mtime)); return; } this.soon(); }
   render() { const box = this.contentEl; if (!box) return; this.keepScroll(box, "recents"); box.empty(); this.ensureGraph(); const cur = this.cur, D = box.ownerDocument;
-    const ex = ((this.plugin.settings && this.plugin.settings.exclude) || []).map(x => String(x).replace(/\/+$/, "")).filter(Boolean), HIDF = (v => Array.isArray(v) ? v : [])(this.plugin.store.get("iv-recents-hidef"));
+    const exAll = ((this.plugin.settings && this.plugin.settings.exclude) || []).map(x => String(x).replace(/\/+$/, "")).filter(Boolean), ex = exAll.filter(x => !isTag(x)), exT = exAll.filter(isTag), HIDF = (v => Array.isArray(v) ? v : [])(this.plugin.store.get("iv-recents-hidef"));
     const dirOf = p => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "", under = (p, L) => { const d = dirOf(p); return L.some(h => d === h || d.startsWith(h + "/")); };
-    const all = this.app.vault.getFiles().filter(f => !under(f.path, ex)).sort((a, b) => b.stat.mtime - a.stat.mtime), files = all.filter(f => !under(f.path, HIDF)).slice(0, 100); this.topPath = files[0] ? files[0].path : null;   /* every file (images, PDFs, canvases too, as a base lists them: 0.9.125) feeds the folder filter, and the 100 shown are the newest that pass it, as a base fills its limit (0.9.123) */
+    const tagOut = f => { if (!exT.length || f.extension !== "md") return false;   // left out by tag (Settings → Leave out)
+      const tags = (getAllTags(this.app.metadataCache.getFileCache(f) || {}) || []).map(t => t.replace(/^#/, "")); return exT.some(t => hasTag(tags, t)); };
+    const all = this.app.vault.getFiles().filter(f => !under(f.path, ex) && !tagOut(f)).sort((a, b) => b.stat.mtime - a.stat.mtime), files = all.filter(f => !under(f.path, HIDF)).slice(0, 100); this.topPath = files[0] ? files[0].path : null;   /* every file (images, PDFs, canvases too, as a base lists them: 0.9.125) feeds the folder filter, and the 100 shown are the newest that pass it, as a base fills its limit (0.9.123) */
     const hd = box.createDiv({ cls: "ivd-lkhd" }); const hc = hd.createSpan({ cls: "ivd-h", text: `RECENTS · ${files.length}` });
     const qOpen = this.qOpen || !!this.q, sk = hd.createEl("button", { cls: "ivd-lksb" + (qOpen ? " on" : ""), attr: { type: "button", "aria-description": "Search recents" } }); setIcon(sk, "search");
     const qi = hd.createEl("input", { cls: "ivd-lkq", type: "text", attr: { placeholder: "Search recents", spellcheck: "false" } }); qi.value = this.q; qi.hidden = !qOpen;

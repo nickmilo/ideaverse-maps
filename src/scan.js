@@ -55,6 +55,12 @@ export const DEFAULTS = {
 };
 
 const under = (rel, prefixes) => prefixes.some(p => p && (rel === p || rel.startsWith(p + "/")));
+/** Folder settings also take #tags: "#map" holds every note tagged #map, or a tag nested under it (#map/draft), any capitalization. */
+export const isTag = v => typeof v === "string" && v.startsWith("#") && v.length > 1;
+export const hasTag = (tags, want) => { const w = want.slice(1).toLowerCase(); return (tags || []).some(t => { const k = String(t).toLowerCase(); return k === w || k.startsWith(w + "/"); }); };
+/** In a list of folders and #tags: inside one of the folders, or carrying one of the tags. */
+export const inScope = (rel, tags, list) => (list || []).some(v => v && (isTag(v) ? hasTag(tags, v) : rel === v || rel.startsWith(v + "/")));
+const foldersOnly = list => (list || []).filter(v => v && !isTag(v));
 const base = p => p.slice(p.lastIndexOf("/") + 1);
 const stem = p => { const b = base(p), d = b.lastIndexOf("."); return d > 0 ? b.slice(0, d) : b; };
 const dirname = p => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
@@ -130,13 +136,10 @@ export async function scanVault(adapter, settings, onProgress) {
   }
   const PACKS = C.packs || "", ARCHIVE = C.archive || "";
   const isPack = p => !!PACKS && (p === PACKS || p.startsWith(PACKS + "/"));
-  const skip = [...C.exclude, ARCHIVE].filter(Boolean);
+  const skip = [...foldersOnly(C.exclude), ARCHIVE].filter(Boolean), skipTags = (C.exclude || []).filter(isTag);   // excluded tags need the note read first (below)
 
   const all = adapter.files.slice().sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const notes = all.filter(f => f.path.endsWith(".md") && !under(f.path, skip));
-  notes.sort((a, b) => isPack(a.path) - isPack(b.path));   // vault notes win name lookups over pack notes with the same name
-  const paths = notes.map(f => f.path), pathSet = new Set(paths);
-  const byName = new Map(); for (const p of paths) { const k = stem(p).toLowerCase(); if (!byName.has(k)) byName.set(k, p); }
+  let notes = all.filter(f => f.path.endsWith(".md") && !under(f.path, skip));
 
   // read what changed (in batches, so a big vault doesn't stall the app); unchanged notes come from the cache
   const ex = new Map(); const archFiles = ARCHIVE ? all.filter(f => (f.path.endsWith(".md") || f.path.endsWith(".txt")) && under(f.path, [ARCHIVE]) && !base(f.path).startsWith(".")) : [];
@@ -151,6 +154,10 @@ export async function scanVault(adapter, settings, onProgress) {
     done += batch.length; if (onProgress) onProgress(done, total);
   }
   if (cache && cache.prune) cache.prune(new Set([...notes, ...archFiles].map(f => f.path)));
+  if (skipTags.length) notes = notes.filter(f => !(ex.has(f.path) && inScope(f.path, ex.get(f.path).tags, skipTags)));   // Leave out by tag
+  notes.sort((a, b) => isPack(a.path) - isPack(b.path));   // vault notes win name lookups over pack notes with the same name
+  const paths = notes.map(f => f.path), pathSet = new Set(paths);
+  const byName = new Map(); for (const p of paths) { const k = stem(p).toLowerCase(); if (!byName.has(k)) byName.set(k, p); }
 
   const ctime = new Map(notes.map(f => [f.path, f.ctime || 0]));
   const mtime = new Map(notes.map(f => [f.path, f.mtime || 0]));
@@ -195,7 +202,7 @@ export async function scanVault(adapter, settings, onProgress) {
     if (!date && C.fileDates && ctime.get(p)) date = new Date(ctime.get(p)).toISOString().slice(0, 10);   // no date in the note: when the file was made
     info.set(p, { title, created, date, rank, collections: colls, tags: e.tags || [], lines: lines.length, props,
       density: lines.length ? r3(linkLines / lines.length) : 0,
-      named_map: under(p, C.mapFolders) || /\bMOC\b/.test(title) || colls.some(x => C.mapCollections.some(m => m.toLowerCase() === x.toLowerCase())) });
+      named_map: inScope(p, e.tags, C.mapFolders) || /\bMOC\b/.test(title) || colls.some(x => C.mapCollections.some(m => m.toLowerCase() === x.toLowerCase())) });
   }
 
   // series with a shared nav block: links between siblings still draw, but don't count toward the score
@@ -218,7 +225,8 @@ export async function scanVault(adapter, settings, onProgress) {
   for (const [p, i] of info) i.score = r3(score(p));
 
   const isMap = p => { const i = info.get(p); return i.named_map || (get(bodyOut, p).size >= C.l3MinOut && i.density >= C.l3Density); };
-  const homes = new Set(C.homeNotes.map(h => byName.get(String(h).trim().toLowerCase())).filter(Boolean));
+  const homes = new Set(C.homeNotes.filter(h => !isTag(String(h).trim())).map(h => byName.get(String(h).trim().toLowerCase())).filter(Boolean));
+  { const ht = C.homeNotes.map(h => String(h).trim()).filter(isTag); if (ht.length) for (const [p, i] of info) if (inScope(p, i.tags, ht)) homes.add(p); }   // a #tag among the home notes: every note carrying it
   const vaultCount = [...info.keys()].filter(p => !isPack(p)).length;
   const L5 = C.l5Top > 0 ? C.l5Top : Math.max(3, Math.min(25, Math.round(Math.sqrt(vaultCount) / 4)));
   const ranked = [...info.keys()].sort((a, b) => info.get(b).score - info.get(a).score);
@@ -232,7 +240,7 @@ export async function scanVault(adapter, settings, onProgress) {
     i.why = homes.has(p) ? "home note" : top.has(p) ? "top score" : lvl === 4 ? (i.is_map && ml >= C.l4MapLinks ? "map linking maps" : "highly linked")
       : lvl === 3 ? (i.is_map ? "higher-order note" : "highly linked") : lvl === 2 ? "linked" : "no links";
   }
-  const dropped = [...info.keys()].filter(p => under(p, C.privateFolders) && info.get(p).level < 3);
+  const dropped = [...info.keys()].filter(p => inScope(p, info.get(p).tags, C.privateFolders) && info.get(p).level < 3);
   for (const p of dropped) info.delete(p);
 
   const keep = [...info.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
