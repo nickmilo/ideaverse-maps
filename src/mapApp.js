@@ -1275,7 +1275,8 @@ const CHCAT_F = (() => {
   for (const d of N) by.set(key(d), (by.get(key(d)) || 0) + 1);
   const name = d => { const k_ = key(d); return d.archive || by.get(k_) >= 60 ? k_ : `${d.ace} · other`; };
   const cats = new Map(); N.forEach((d,i) => { const nm = name(d); if (!cats.has(nm)) cats.set(nm, {name:nm, ace: d.archive ? "x" : d.ace, ids:[]}); cats.get(nm).ids.push(i); });
-  const order = ["+","Atlas","Calendar","Efforts","x"], list = [...cats.values()].sort((a,b) => order.indexOf(a.ace) - order.indexOf(b.ace) || (a.name.endsWith("· other") - b.name.endsWith("· other")) || b.ids.length - a.ids.length);
+  // folders in FOLD's order (ACE first, then the rest A to Z), so each top folder's arcs sit together; root notes, then the archive, last
+  const rk = a => a === "x" ? 1e4 : FOLD.includes(a) ? FOLD.indexOf(a) : 1e3, list = [...cats.values()].sort((a,b) => rk(a.ace) - rk(b.ace) ||(a.name.endsWith("· other") - b.name.endsWith("· other")) || b.ids.length - a.ids.length);
   list.forEach((c, j) => { c.id = j; c.short = c.name === "x/z archive" ? c.name : c.name === "+" ? "+" : c.name === "+ · other" ? "+ · other" : c.name.includes(" · other") ? c.name : c.name.split("/").pop(); });
   return list; })();
 const CHCAT_T = (() => {   // one arc a year, oldest first; undated notes at the end
