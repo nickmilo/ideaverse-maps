@@ -5496,19 +5496,19 @@ cv.addEventListener("pointermove", e => {
 // a click on a note: on a phone it flies to the note; on a computer the map stays put (even in a narrow pane), sliding only if the note would be hidden
 const end = e => { pts.delete(e.pointerId);
   if (GPH.drag) { const g = GPH.drag; GPH.drag = null; if (moved) { GPH.F.free(g.j); GPH.F.heat(0); GPH.wake(); cv.classList.remove("drag"); drag = null; return; } }
-  if (pts.size === 0 && drag && !moved && drag.btn !== 2 && view === "arena" && ARSTY === "plan") { const q = planStoneAt(e.offsetX, e.offsetY);   /* Stonehenge: an empty stone takes a note; Option-click clears one */
+  if (pts.size === 0 && drag && !moved && drag.btn !== 2 && drag.btn !== 1 && view === "arena" && ARSTY === "plan") { const q = planStoneAt(e.offsetX, e.offsetY);   /* Stonehenge: an empty stone takes a note; Option-click clears one */
     if (q >= 0 && stNote(STONES[q]) < 0) { cv.classList.remove("drag"); drag = null; void planFill(q); return; } }
-  else if (pts.size === 0 && drag && !moved && drag.btn !== 2 && view === "arena") { const q = arenaSlotAt(e.offsetX, e.offsetY), sl = arenaSlots();   // Arena: fill an empty slot, or empty one (Option-click)
+  else if (pts.size === 0 && drag && !moved && drag.btn !== 2 && drag.btn !== 1 && view === "arena") { const q = arenaSlotAt(e.offsetX, e.offsetY), sl = arenaSlots();   // Arena: fill an empty slot, or empty one (Option-click)
     if (q >= 0 && (!sl[q] || PIDX.get(sl[q]) == null || !vis[PIDX.get(sl[q])])) { cv.classList.remove("drag"); drag = null; void arenaFill(q); return; } }
-  if (pts.size === 0 && drag && !moved && drag.btn !== 2 && view === "chord" && !csphOn() && pick(e.offsetX, e.offsetY) < 0) {   // click an arc to hold its ribbons; click it again or empty space to let go
+  if (pts.size === 0 && drag && !moved && drag.btn !== 2 && drag.btn !== 1 && view === "chord" && !csphOn() && pick(e.offsetX, e.offsetY) < 0) {   // click an arc to hold its ribbons; click it again or empty space to let go
     const a = chordArcAt(e.offsetX, e.offsetY); chPin = a >= 0 && a !== chPin ? a : -1; draw(); if (chPin >= 0) showArcTip(chPin); else { tip.hidden = true; tip.classList.remove("arc"); } if (a >= 0) { cv.classList.remove("drag"); drag = null; return; } }
-  if (pts.size === 0) { cv.classList.remove("drag"); if (drag && drag.orbit && moved) { buildGrid(); if (geo3On()) g3Keep(); else if (sphOn()) csKeep(); else if (domeOn()) domeKeep(); else save("iv-cam3", [yaw3, pitch3]); } if (drag && !moved && drag.btn !== 2) { const i = pick(e.offsetX, e.offsetY); if (pplOn() && pplClick(i, e.offsetX, e.offsetY)) { drag = null; return; }
+  if (pts.size === 0) { cv.classList.remove("drag"); if (drag && drag.orbit && moved) { buildGrid(); if (geo3On()) g3Keep(); else if (sphOn()) csKeep(); else if (domeOn()) domeKeep(); else save("iv-cam3", [yaw3, pitch3]); } if (drag && !moved && drag.btn !== 2) { const i = pick(e.offsetX, e.offsetY); if (drag.btn === 1) { if (i >= 0 && e.type !== "pointercancel") openAs(i, "tab"); drag = null; return; }   /* middle-click: a note opens in a new tab, as ⌘-click; anywhere else it does nothing */ if (pplOn() && pplClick(i, e.offsetX, e.offsetY)) { drag = null; return; }
     { const h = chartPostAt(e.offsetX, e.offsetY); if (h >= 0) { if (focus >= 0 || focusArmed) navTo(h); else { select(h); if (!S3D) flyTo(h, true); } drag = null; return; } }   // in Focus, the signpost's note becomes the focus, with all its links   // Star Chart: a signpost takes you to its hub
-  if (i >= 0 && drag.btn === 1) { openAs(i, "tab"); drag = null; return; }   // middle-click: a new tab, as ⌘-click
   if (i >= 0 && shiftLink(i, e)) { drag = null; return; }
   if (i >= 0 && openKind(e)) { openAs(i, openKind(e)); drag = null; return; }   // ⌘-click a new tab (orb), ⌘⌥-click the support note (0.8.189)
   if (i >= 0 && (focus >= 0 || focusArmed)) navTo(i); else { select(i); if (i >= 0 && (Platform.isMobile || (view === "stars" && LH.some(q => q[5] != null && q[4] === i && e.offsetX >= q[0] && e.offsetX <= q[0] + q[2] && e.offsetY >= q[1] && e.offsetY <= q[1] + q[3])))) flyTo(i, true); else if (i >= 0) nudgeTo(i); } toEditor(i); } drag = null; } };   // Starfield: a galaxy's name flies you into it
 cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+cv.addEventListener("mousedown", e => { if (e.button === 1) e.preventDefault(); });   // no middle-click autoscroll over the map (Windows, Linux)
 cv.addEventListener("pointerleave", () => { if (hover >= 0 || shTape >= 0) { hover = -1; shTape = -1; draw(); } tip.hidden = true; });
 function zoomAt(px, py, f){ if (domeOn() || sphOn()) { px = tx; py = ty; }   // a dome zooms about where you're looking
   // big maps (a long Spiral or Lifeline) can always zoom out past their whole picture
