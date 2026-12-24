@@ -1255,8 +1255,9 @@ function arcHeaders(yTop){
 const CHX = new Float32Array(n), CHY = new Float32Array(n), CHC = new Int16Array(n);
 const CH_C = {x: WW/2, y: WH/2}, CH_R = 820;
 const CH_HUE = {"+":"#d99a2b", "Atlas":"#3f7fd0", "Calendar":"#2f9f78", "Efforts":"#d0503f", "x":"#8b8b95"};
-// any other top folder (PARA, Johnny Decimal, your own) takes the next color no ACE folder here is using, in folder order, instead of gray
-{ const PAL = ["#d99a2b","#3f7fd0","#2f9f78","#d0503f","#8a63d2","#2a9fa8","#c2569b","#8f9a2f"], used = new Set(FOLD.map(a => CH_HUE[a]).filter(Boolean)), free = PAL.filter(c => !used.has(c));
+// any other top folder (PARA, Johnny Decimal, your own) takes the next color no ACE folder here is using, in folder order, instead of gray.
+// The list stays apart from the ACE colors, the level gradients and the two grays, also under color-blind vision, and reads at 3:1 on black and on white.
+{ const PAL = ["#af2b25","#ae459a","#8688fe","#c97f14","#7e40ac","#ba80bf","#578156","#bf59b3"], used = new Set(FOLD.map(a => CH_HUE[a]).filter(Boolean)), free = PAL.filter(c => !used.has(c));
   FOLD.filter(a => !CH_HUE[a]).forEach((a, j) => CH_HUE[a] = free[j % free.length]); }
 // tags (Bookshelf and Chord can group by them): a note's first tag decides; its first level is the group, its second the subgroup
 const HASTAGS = N.some(d => d.tags && d.tags.length);
@@ -1334,7 +1335,7 @@ function layoutChord(){
       const r = CH_R*(lv >= 3 ? 1.0 + .012*(lv - 3) : lv === 2 ? .955 + .03*h : .91 + .035*h);   // higher levels sit on the outer edge of the band
       CHX[i] = CH_C.x + r*Math.cos(a); CHY[i] = CH_C.y + r*Math.sin(a); }); }
 }
-const chHue = c => c.hue || CH_HUE[c.ace] || "#7a8a99";   // the root gray the other maps and the legend use
+const chHue = c => c.hue || CH_HUE[c.ace] || "#545f68";   // the root gray the other maps and the legend use
 
 // ---------- Chord Sphere (experimental): the chord ring wrapped onto a globe you orbit from outside ----------
 // Each kind is a wedge from pole to pole (Level 5 toward the North Pole, Level 1 toward the South); the bundled ribbons
@@ -1439,7 +1440,7 @@ const hexHsl = (hex, dl, ds) => { const m = /^#?(..)(..)(..)$/.exec(hex || "#888
   const mx = Math.max(r,g,b), mn = Math.min(r,g,b), l = (mx+mn)/2, d_ = mx - mn; let h = 0, s = 0;
   if (d_) { s = d_/(1 - Math.abs(2*l - 1)); h = mx === r ? ((g-b)/d_ + 6) % 6 : mx === g ? (b-r)/d_ + 2 : (r-g)/d_ + 4; h *= 60; }
   return `hsl(${Math.round(h)},${Math.round(Math.max(0, Math.min(1, s + (ds || 0)))*100)}%,${Math.round(Math.max(.08, Math.min(.92, l + (dl || 0)))*100)}%)`; };
-const aceHue = d => CH_HUE[d.archive ? "x" : d.ace] || "#7a8a99";
+const aceHue = d => CH_HUE[d.archive ? "x" : d.ace] || "#545f68";
 function lvFill(i, x, y, r){ const lv = N[i].level; if (lv < 3) return lv === 2 ? css.l2 : css.l1; const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, GRAD[lv][0]); g.addColorStop(1, GRAD[lv][1]); return g; }
 function rectPick(x, y){ let best = -1, ba = Infinity;   // the smallest rectangle under the point
   for (let i=0;i<n;i++) { if (!RW[i] || !VV(i)) continue; const h = Math.abs(RH[i]); if (x >= RX[i] && x <= RX[i] + RW[i] && y >= RY[i] && y <= RY[i] + h) { const a = RW[i]*h + (RH[i] < 0 ? 1e9 : 0); if (a < ba) { ba = a; best = i; } } }   // leaning books answer only on their own footprint, and upright books win
@@ -7400,7 +7401,7 @@ function legend(){
     const cnt = new Map(); for (let i = 0; i < n; i++) { if (!vis[i]) continue; const d = N[i], k = d.archive ? "\u0000arch" : d.ace; cnt.set(k, (cnt.get(k) || 0) + 1); }
     const keys = [...FOLD, "(root)", "\u0000arch"].filter(a => cnt.get(a));
     if (keys.length) { const box = $("#legend").createDiv({ cls: "lghi" }); box.createDiv({ text: view === "chord" ? "Colors: each arc's top folder" : "Colors: each note's top folder" + (view !== "shelf" && FCOL() ? "" : " (maps and hubs keep their level colors)"), attr: { style: "color:var(--ink);white-space:normal" } });
-      for (const a of keys) { const row = box.createDiv(); row.createEl("i", { attr: { style: `background:${a === "(root)" ? "#7a8a99" : CH_HUE[a === "\u0000arch" ? "x" : a]}` } }); row.appendText(`${a === "\u0000arch" ? "Archive" : a === "(root)" ? "Vault root" : a} · ${cnt.get(a).toLocaleString()}`); } } }
+      for (const a of keys) { const row = box.createDiv(); row.createEl("i", { attr: { style: `background:${a === "(root)" ? "#545f68" : CH_HUE[a === "\u0000arch" ? "x" : a]}` } }); row.appendText(`${a === "\u0000arch" ? "Archive" : a === "(root)" ? "Vault root" : a} · ${cnt.get(a).toLocaleString()}`); } } }
   if (expOn() && EXP[view].about) { const det = $("#legend").createEl("details", { cls: "lgabout" }); det.createEl("summary", { text: "How this map works" });   // the long explanation, folded away
     for (const para of EXP[view].about) det.createEl("p", { text: para }); det.addEventListener("click", e => e.stopPropagation()); }
   if (csphOn()) $("#legend").createDiv({ text: CSPH === "out" ? "Corona: every kind is a wedge of the globe (Level 5 toward the North Pole); the links between kinds arc out over the surface. Drag to turn it, scroll to zoom." : "Tesla: every kind is a wedge of a glass globe (Level 5 toward the North Pole); the links between kinds cross through the inside. Drag to turn it, scroll to zoom.", attr: { style: "margin-top:4px;opacity:.85;max-width:300px;white-space:normal" } });
