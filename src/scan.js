@@ -45,6 +45,7 @@ export const DEFAULTS = {
   axisProps: ["year"],
   dateProps: ["created", "createdAt", "created_at", "created on", "date created", "dateCreated", "creation date", "creation_date", "date"],  // the property that says when a note was made; the first one a note has wins (any capitalization)    // number properties offered under By → More… (as well as the built-in axes)
   mapFolders: [],         // every note in these folders counts as a map
+  mainFolders: [],        // the folders the maps group notes by, in this order; a folder deeper in becomes a group of its own (empty: the top folders)
   mapCollections: ["Maps", "Views"],   // notes listed in these collections count as maps
   upProps: ["up"], relatedProps: ["related"], collectionProps: ["collections"], rankProps: ["rank"],   // property names (any capitalization); a note may use any of a list
   mdLinks: false,         // also count markdown links to notes ([text](Note.md)); off by default
@@ -54,6 +55,37 @@ export const DEFAULTS = {
   weights: { body_in: 1.0, body_out: 0.6, up_in: 0.3, both: 0.8, coll_in: 0.0 },
 };
 
+/** The main folder deeper in that holds a folder path (or is it), the deepest if several do; else its top folder. */
+export function groupOf(dir, groups) {
+  let g = dir.split("/")[0]; for (const f of groups || []) if (f.length > g.length && (dir === f || dir.startsWith(f + "/"))) g = f;
+  return g;
+}
+/** The folder group a note belongs to (ace; "(root)" at the vault's top level) and the group's subfolder it sits in (sub, or the group itself). */
+export function folderGroup(path, main) {
+  if (!path.includes("/")) return { ace: "(root)", sub: path };
+  const dir = path.slice(0, path.lastIndexOf("/")), g = groupOf(dir, main);
+  return { ace: g, sub: dir === g ? g : g + "/" + dir.slice(g.length + 1).split("/")[0] };
+}
+/** Filter → Folders' saved choices, carried over to the folder groups there are now (fold), so listing or unlisting a main folder never
+    shows or hides a note by itself. list: the ticked groups (null: all); seen: the groups there were when they were saved (null: the top
+    folders); off: the subfolders switched off; dirs: every folder with notes right in it. When the groups changed, each folder that
+    showed still shows: its group is ticked, and what didn't show there is switched off. */
+export function foldCarry(fold, list, seen, off, dirs) {
+  if (seen ? seen.length === fold.length && fold.every(f => seen.includes(f)) : !fold.some(f => f.includes("/")))
+    return { folders: list ? fold.filter(f => list.includes(f)) : [...fold], off: [...off] };
+  const hid = new Set(off), all = !list || (seen && seen.every(f => list.includes(f)));   // with every group ticked, a new one is too
+  const shows = new Map(dirs.map(d => { const g = groupOf(d, seen); let on = !hid.has(d + "/.") && (!list || list.includes(g) || (all && !seen.includes(g)));
+    for (let q = d; on && q !== g; q = q.slice(0, q.lastIndexOf("/"))) if (hid.has(q)) on = false;
+    return [d, on]; }));
+  const out = [], folders = fold.filter(g => { const mine = dirs.filter(d => groupOf(d, fold) === g);
+    if (!mine.some(d => shows.get(d))) { out.push(...off.filter(k => k !== g && groupOf(k, fold) === g)); return false; }
+    const walk = p => { const here = mine.filter(d => d === p || d.startsWith(p + "/"));
+      if (!here.some(d => shows.get(d))) { out.push(p); return; }
+      if (shows.get(p) === false && here.includes(p)) out.push(p + "/.");
+      for (const k of new Set(here.filter(d => d !== p).map(d => p + "/" + d.slice(p.length + 1).split("/")[0]))) walk(k); };
+    walk(g); return true; });
+  return { folders, off: out };
+}
 const under = (rel, prefixes) => prefixes.some(p => p && (rel === p || rel.startsWith(p + "/")));
 const base = p => p.slice(p.lastIndexOf("/") + 1);
 const stem = p => { const b = base(p), d = b.lastIndexOf("."); return d > 0 ? b.slice(0, d) : b; };
@@ -125,11 +157,12 @@ export async function scanVault(adapter, settings, onProgress) {
     const real = new Map();
     for (const f of adapter.files) { let d = f.path; for (let i = d.lastIndexOf("/"); i > 0; i = d.lastIndexOf("/")) { d = d.slice(0, i); if (real.has(d.toLowerCase())) break; real.set(d.toLowerCase(), d); } }
     const canon = v => v ? real.get(String(v).toLowerCase()) || v : v;
-    for (const k of ["exclude", "privateFolders", "mapFolders"]) C[k] = (C[k] || []).map(canon);
+    for (const k of ["exclude", "privateFolders", "mapFolders", "mainFolders"]) C[k] = (C[k] || []).map(canon);
     C.packs = canon(C.packs); C.archive = canon(C.archive);
   }
   const PACKS = C.packs || "", ARCHIVE = C.archive || "";
   const isPack = p => !!PACKS && (p === PACKS || p.startsWith(PACKS + "/"));
+  C.mainFolders = [...new Set(C.mainFolders || [])].filter(f => !isPack(f));   // the Hidden until picked folder keeps its own switch
   const skip = [...C.exclude, ARCHIVE].filter(Boolean);
 
   const all = adapter.files.slice().sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -247,8 +280,8 @@ export async function scanVault(adapter, settings, onProgress) {
     for (const q of sorted(get(propOut, p))) if (!bo.has(q) && !uo.has(q) && idx.has(q)) edges.push([idx.get(p), idx.get(q), 5]);
   }
   const cnt = s => { let c = 0; for (const x of s) if (keepSet.has(x)) c++; return c; };
-  const nodes = keep.map(p => { const i = info.get(p), parts = p.split("/");
-    return { id: idx.get(p), path: p, mt: mtime.get(p) || 0, title: i.title, ace: p.includes("/") ? parts[0] : "(root)", sub: parts.length > 2 ? parts.slice(0, 2).join("/") : parts[0],
+  const nodes = keep.map(p => { const i = info.get(p), fg = folderGroup(p, C.mainFolders);
+    return { id: idx.get(p), path: p, mt: mtime.get(p) || 0, title: i.title, ace: fg.ace, sub: fg.sub,
       created: i.created, date: i.date, rank: i.rank, collections: i.collections, tags: i.tags && i.tags.length ? i.tags : undefined, p: i.props,
       body_in: cnt(allIn(p)), body_out: cnt(allOut(p)), up_in: cnt(get(upIn, p)), coll_in: cnt(get(collIn, p)),
       series: series.get(p) || 0, density: i.density, is_map: i.is_map, maps_linked: i.maps_linked, score: i.score, level: i.level, why: i.why,
@@ -286,7 +319,7 @@ export async function scanVault(adapter, settings, onProgress) {
 
   return { generated: new Date().toISOString().slice(0, 19), vault: adapter.vaultName || "Vault",
     settings: { axis_props: C.axisProps || [], date_props: C.dateProps || ["created"], exclude: C.exclude, moc_only: C.privateFolders, home_notes: C.homeNotes, l5_top: L5, l4_map_links: C.l4MapLinks, l3_min_out: C.l3MinOut,
-      l3_density: C.l3Density, promote_l4: C.promoteL4, promote_l3: C.promoteL3, nav_jaccard: C.navJaccard, weights: W, map_folders: C.mapFolders,
+      l3_density: C.l3Density, promote_l4: C.promoteL4, promote_l3: C.promoteL3, nav_jaccard: C.navJaccard, weights: W, map_folders: C.mapFolders, main_folders: C.mainFolders,
       map_collections: C.mapCollections, packs: PACKS, archive: ARCHIVE },
     nodes, edges, unresolved, dropped: dropped.length };
 }
