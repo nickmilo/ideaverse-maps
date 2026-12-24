@@ -65,11 +65,19 @@ export function folderGroup(path, main) {
   const k = g.split("/").length;
   return { ace: g, sub: parts.length > k + 1 ? parts.slice(0, k + 1).join("/") : g };
 }
-/** A saved list of ticked folder groups, against the groups there are now (fold): a main folder deeper in that the list never
-    met (picked in Settings since) takes its top folder's tick, so it doesn't drop off the map. seen: the groups the list did meet. */
-export function foldFill(fold, list, seen) {
-  const k = new Set(Array.isArray(seen) ? seen : []);
-  return fold.filter(f => list.includes(f) || (f.includes("/") && !k.has(f) && list.includes(f.slice(0, f.indexOf("/")))));
+/** Filter → Folders' saved choices, carried over to the folder groups there are now (fold), so listing or unlisting a main folder
+    never shows or hides a note by itself. list: the ticked groups (null: all); seen: the groups there were when it was saved (null: top
+    folders only); off: the subfolders switched off; has: whether a folder still holds notes.
+    A folder listed since shows if it showed inside its old group; one unlisted since goes back in as a subfolder, off if it was unticked. */
+export function foldCarry(fold, list, seen, off, has) {
+  const on = new Set(list || []), met = new Set(list ? [...on, ...(seen || [])] : []), hid = new Set(off);
+  const shows = f => {
+    if (met.has(f)) return on.has(f);
+    for (let q = f; q.includes("/"); ) { if (hid.has(q)) return false; q = q.slice(0, q.lastIndexOf("/")); if (met.has(q)) return on.has(q); }
+    return !list || list.some(g => g.startsWith(f + "/"));   // a top folder that had given all its notes to listed ones
+  };
+  const back = list ? (seen || []).filter(g => g.includes("/") && !fold.includes(g) && !on.has(g) && has(g)) : [];
+  return { folders: fold.filter(shows), off: [...new Set([...hid, ...back])].filter(k => !(k.includes("/") && fold.includes(k))) };
 }
 const under = (rel, prefixes) => prefixes.some(p => p && (rel === p || rel.startsWith(p + "/")));
 const base = p => p.slice(p.lastIndexOf("/") + 1);

@@ -1,7 +1,7 @@
 /* Maps of the Ideaverse: the map itself. Ported from the standalone HTML map (index.html) with its logic intact:
    the page's code runs inside the plugin's view, scoped to `root`, with Obsidian handling storage, events and notes. */
 import { Menu, Notice, Platform, sanitizeHTMLToDom, setIcon } from "obsidian";
-import { folderGroup, foldFill as foldFillIn, parseDay } from "./scan.js";
+import { foldCarry, folderGroup, parseDay } from "./scan.js";
 import { LEAD_EMO, LINKHELP, LVGRAD, setCover } from "./spot.js";
 import { MK_CLASSIC, MK_DEFAULT, mkDefs, mkRender, mkSvg, mkValid } from "./mark.js";
 
@@ -160,12 +160,13 @@ const curV = () => { try { return view; } catch (e) { return pref("iv-view", "em
 const yrEnd = () => yrv(curV()) ? YR1 : NOW_Y;
 const yrNarrow = () => !BYMT && !winSpan() && (YR0 > SLMIN || YR1 < NOW_Y), yrOn = () => yrv(curV()) && yrNarrow();
 let subOff = new Set(Array.isArray(pref("iv-subsoff", null)) ? pref("iv-subsoff", null) : []);   // subfolders switched off inside a shown folder (the buried › in Folders)
-// the ticked folders saved before a main folder was lifted out of its parent: it takes its parent's tick (foldFill, in scan.js)
-const foldFill = (list, seen) => foldFillIn(FOLD, list, seen);
-let folders = pref("iv-folders", null);
-{ const f0 = folders, s0 = pref("iv-foldseen", null); folders = Array.isArray(f0) ? foldFill(f0, s0) : [...FOLD];
-  if (Array.isArray(f0) && folders.some(f => !f0.includes(f))) save("iv-folders", folders);   // the groups it took in stay ticked once they count as met
-  if (!Array.isArray(s0) || s0.join("\n") !== FOLD.join("\n")) save("iv-foldseen", FOLD); }
+// the saved ticks, carried over to today's groups (foldCarry, in scan.js). Nothing is written until you change a tick, so opening a base never edits its file
+const foldFit = (list, seen, off) => foldCarry(FOLD, Array.isArray(list) ? list : null, Array.isArray(seen) ? seen : null, off, g => N.some(d => d.path.startsWith(g + "/")));
+const FOLDDEEP = FOLD.some(f => f.includes("/"));
+let folders, foldCarried;   // foldCarried: the groups changed since the ticks were saved, so the next change saves the two together
+{ const l0 = pref("iv-folders", null), s0 = pref("iv-foldseen", null), r = foldFit(l0, s0, subOff); folders = r.folders; subOff = new Set(r.off);
+  foldCarried = (FOLDDEEP || Array.isArray(s0)) && (!Array.isArray(s0) || s0.join("\n") !== FOLD.join("\n")) && (Array.isArray(l0) || folders.length < FOLD.length); }
+const foldSave = () => { save("iv-folders", folders); if (FOLDDEEP || pref("iv-foldseen", null)) save("iv-foldseen", FOLD); foldCarried = false; };
 // Bases (Filter → Bases): the base views picked, as "path::view name"; BQS marks the notes they hold (null: no base filter)
 let BQ = pref("iv-bq", []); if (!Array.isArray(BQ)) BQ = []; let BQS = null, BQCTX = false, applyBQ = async () => {};
 // Filter → MOCs: maps picked by path; the map keeps them and the notes linked to them, 1 or 2 steps out (like Focus)
@@ -204,12 +205,11 @@ for (let i=0;i<n;i++) { const d = N[i]; if (d.archive || !FOLD.includes(d.ace)) 
 for (const f of FT.values()) f.kids.sort((a, b) => FT.get(a).name.localeCompare(FT.get(b).name, undefined, {sensitivity: "base", numeric: true}));   // A–Z
 const subHid = new Uint8Array(n);
 function subCompute(){ subHid.fill(0); if (!subOff.size) return;
-  for (let i=0;i<n;i++) { const dir = DIRN[i]; if (!dir) continue;
+  for (let i=0;i<n;i++) { const dir = DIRN[i], top = N[i].ace; if (!dir) continue;
     if (subOff.has(dir + "/.")) { subHid[i] = 1; continue; }
-    let p = dir; while (p) { if (subOff.has(p)) { subHid[i] = 1; break; } const k_ = p.lastIndexOf("/"); p = k_ > 0 ? p.slice(0, k_) : ""; } } }
-// old saves kept a subfolder key equal to the folder itself for its loose notes; a subfolder switched off before it became
-// a main folder of its own comes back on (its tick in Folders is what shows or hides it now)
-for (const k_ of [...subOff]) if (FOLD.includes(k_)) { subOff.delete(k_); if (!k_.includes("/")) subOff.add(k_ + "/."); }
+    let p = dir; while (p) { if (subOff.has(p)) { subHid[i] = 1; break; } const k_ = p.lastIndexOf("/"); p = p !== top && k_ > 0 ? p.slice(0, k_) : ""; } } }   // up to its group, no further
+// old saves kept a subfolder key equal to the folder itself for its loose notes
+for (const k_ of [...subOff]) if (FOLD.includes(k_)) { subOff.delete(k_); subOff.add(k_ + "/."); }
 // learning packs (x/Packs) are on the map but off by default: tick them in the drill-down when you want one
 const PACKS = PACKS0, defSubs = () => new Set(FT.has(PACKS) ? [PACKS] : []), isDefSubs = () => subOff.size === defSubs().size && [...defSubs()].every(k_ => subOff.has(k_));
 if (!pref("iv-packs1", false)) { if (FT.has(PACKS)) subOff.add(PACKS); save("iv-packs1", true); save("iv-subsoff", [...subOff]); }
@@ -6630,18 +6630,18 @@ const FOLDN = {}; for (const d of N) if (!d.archive) FOLDN[d.ace] = (FOLDN[d.ace
 const foldName = f => ACE_SYM[f] ? `${f} ${ACE_SYM[f][1]}` : f;
 $("#archn").textContent = N.filter(d => d.archive).length.toLocaleString();
 let foldOpen = new Set();   // folder paths whose subfolders are showing in the menu
-function subApply(){ save("iv-subsoff", [...subOff]); subCompute(); syncRange(); relayout(true); renderFoldList(); }
+function subApply(){ save("iv-subsoff", [...subOff]); if (foldCarried) foldSave(); subCompute(); syncRange(); relayout(true); renderFoldList(); }
 // the group a folder path belongs to: the deepest main folder holding it (or it itself), else its top folder
 const grp = p => { let g = p.split("/")[0]; for (const f of FOLD) if (f.length > g.length && (p === f || p.startsWith(f + "/"))) g = f; return g; };
 const ancestors = p => { const g = grp(p), out = []; let q = p; while (q.includes("/")) { q = q.slice(0, q.lastIndexOf("/")); if (q !== g && !q.startsWith(g + "/")) break; out.unshift(q); } return out; };   // its group first
 const realPath = p => p.endsWith("/.") ? p.slice(0, -2) + "/x" : p;   // loose notes of a folder sit "under" it
 function showOnly(target){   // just this folder (and everything in it): every sibling along the way off, and loose notes of each ancestor off
-  const top = grp(target); folders = [top]; save("iv-folders", folders); subOff = new Set();
+  const top = grp(target); folders = [top]; foldSave(); subOff = new Set();
   for (const a of ancestors(realPath(target))) { const f = FT.get(a); if (f.direct && a + "/." !== target) subOff.add(a + "/."); for (const k_ of f.kids) if (k_ !== target && !target.startsWith(k_ + "/")) subOff.add(k_); }
   subApply(); }
 function subOn(path){   // turn a folder back on: lift any switched-off ancestor, keeping its other contents off
   const top = grp(path);
-  if (!folders.includes(top)) { folders = FOLD.filter(x => x === top || folders.includes(x)); save("iv-folders", folders); const f = FT.get(top); if (f.direct) subOff.add(top + "/."); for (const k_ of f.kids) subOff.add(k_); }
+  if (!folders.includes(top)) { folders = FOLD.filter(x => x === top || folders.includes(x)); foldSave(); const f = FT.get(top); if (f.direct) subOff.add(top + "/."); for (const k_ of f.kids) subOff.add(k_); }
   for (const a of ancestors(realPath(path))) if (subOff.has(a)) { subOff.delete(a); const f = FT.get(a); if (f.direct) subOff.add(a + "/."); for (const k_ of f.kids) subOff.add(k_); }
   subOff.delete(path); if (!path.endsWith("/.")) for (const k_ of [...subOff]) if (k_.startsWith(path + "/")) subOff.delete(k_); }
 function subShown(path){ const top = grp(path); if (!folders.includes(top) || subOff.has(path)) return false;
@@ -6668,7 +6668,7 @@ function renderFoldList(){
     folders = FOLD.filter(f => f === cb.value ? cb.checked : folders.includes(f));
     for (const k_ of [...subOff]) if (grp(k_) === cb.value) subOff.delete(k_);   // a top folder toggles whole (packs stay off until picked)
     if (PACKS && cb.value === grp(PACKS) && FT.has(PACKS)) subOff.add(PACKS);
-    save("iv-folders", folders); subApply(); });
+    foldSave(); subApply(); });
 }
 function syncFold(){
   const all = folders.length === FOLD.length && isDefSubs();
@@ -6682,8 +6682,8 @@ function syncFold(){
   $("#foldx").hidden = all;
   $("#foldbtn").title = folders.map(foldName).join(", ") + (showArch && hasArch ? " · x/z archive" : "");
 }
-$("#foldnone").onclick = () => { folders = []; subOff = defSubs(); save("iv-subsoff", []); save("iv-folders", folders); subCompute(); renderFoldList(); syncRange(); relayout(true); };
-$("#foldall").onclick = () => { folders = [...FOLD]; subOff = defSubs(); save("iv-subsoff", [...subOff]); subCompute(); save("iv-folders", folders); renderFoldList(); syncRange(); relayout(true); };
+$("#foldnone").onclick = () => { folders = []; subOff = defSubs(); save("iv-subsoff", []); foldSave(); subCompute(); renderFoldList(); syncRange(); relayout(true); };
+$("#foldall").onclick = () => { folders = [...FOLD]; subOff = defSubs(); save("iv-subsoff", [...subOff]); subCompute(); foldSave(); renderFoldList(); syncRange(); relayout(true); };
 // small popovers on the options row: Folders, Years, Layout (Collections has its own, below)
 const POPS = [["#foldbtn","#foldpop","#foldms", renderFoldList], ["#startbtn","#startpop","#startms"]];
 function closePops(except){ const ex = except && $(except); for (const [b,p] of POPS) if (p !== except && !$(p).hidden && !(ex && ($(p).contains(ex) || ex.contains($(p))))) { $(p).hidden = true; $(b).setAttribute("aria-expanded", "false"); } }
@@ -6729,7 +6729,7 @@ $("#collclear").onclick = () => { colls = []; save("iv-coll", colls); syncColl()
 $("#colldone").onclick = closeColl;
 // quick clear: the little × inside a filter pill resets just that filter
 $("#collx").onclick = e => { e.stopPropagation(); colls = []; save("iv-coll", colls); syncColl(); if (!$("#collpop").hidden) renderCollList(true); relayout(true); };
-$("#foldx").onclick = e => { e.stopPropagation(); folders = [...FOLD]; save("iv-folders", folders); subOff = defSubs(); save("iv-subsoff", [...subOff]); subCompute(); if (!$("#foldpop").hidden) renderFoldList(); syncRange(); relayout(true); };
+$("#foldx").onclick = e => { e.stopPropagation(); folders = [...FOLD]; foldSave(); subOff = defSubs(); save("iv-subsoff", [...subOff]); subCompute(); if (!$("#foldpop").hidden) renderFoldList(); syncRange(); relayout(true); };
 
 on(doc, "pointerdown", e => { if (!$("#collpop").hidden && !$("#collms").contains(e.target)) closeColl(); });
 onKey(e => { if (e.key === "Escape" && !$("#collpop").hidden) closeColl(); });
@@ -7514,7 +7514,7 @@ if (host.onLinks) host.onLinks((p_, list) => { const i_ = PIDX.get(p_); if (i_ !
 function liveMove(oldP, newP){ const i = PIDX.get(oldP); if (i == null || dead || PIDX.has(newP)) return; const d = N[i];
   const base = q => q.split("/").pop().replace(/\.md$/i, ""), top0 = d.ace;
   PIDX.delete(oldP); PIDX.set(newP, i); if (d.title === base(oldP)) d.title = base(newP); d.path = newP;
-  Object.assign(d, folderGroup(newP, MAINF));
+  Object.assign(d, folderGroup(newP, MAINF.filter(f => FOLD.includes(f))));   /* a listed folder with no notes yet has no column until the next scan */
   if (DIRN[i]) ftAdd(top0, DIRN[i], -1); DIRN[i] = !d.archive && FOLD.includes(d.ace) ? (newP.includes("/") ? newP.slice(0, newP.lastIndexOf("/")) : d.ace) : null; if (DIRN[i]) ftAdd(d.ace, DIRN[i], 1);
   FMC.delete(i); subCompute(); starsDirty = true; glowKey = "";
   for (const o of Object.values(EDS)) if (o.path === oldP) { o.path = newP; fillStrip(o, i); }
@@ -7561,7 +7561,7 @@ function viewSummary(v){
   return bits.join(" · ");
 }
 function snapView(name){
-  return {name, view, mode, folders:[...folders], foldSeen:[...FOLD], subsOff:[...subOff], arch:showArch, from:fromY, full:fullY, yr:[YR0, YR1], colls:[...colls], collMode, lanes, subOrder, links:showAll,
+  return {name, view, mode, folders:[...folders], foldSeen: FOLDDEEP ? [...FOLD] : undefined, subsOff:[...subOff], arch:showArch, from:fromY, full:fullY, yr:[YR0, YR1], colls:[...colls], collMode, lanes, subOrder, links:showAll,
     focus: focus >= 0 ? N[focus].path : null, fDir, fDepth, sel: sel >= 0 ? N[sel].path : null,
     tl: senseT != null ? {t: senseStepStart, step: senseStep} : null,   // where the time-lapse stands (null = all time)
     dome: domeOn() ? {yaw: +domeYaw.toFixed(3), pitch: +domePitch.toFixed(3)} : null,
@@ -7596,7 +7596,7 @@ function applySaved(v){
     root.querySelectorAll("#vseg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === tabOf())));
     root.dataset.view = view; syncTimebar(); }   // the map's buttons and layout follow the view
   modeKeep = null; mode = (v.mode === "time" || v.mode === "ace" || AXES[v.mode]) ? v.mode : "time"; if (view === "spacetime") mode = "time"; else save("iv-x", mode);
-  folders = foldFill(v.folders || FOLD, v.foldSeen); if (!folders.length) folders = [...FOLD]; save("iv-folders", folders); subOff = Array.isArray(v.subsOff) ? new Set(v.subsOff) : defSubs(); save("iv-subsoff", [...subOff]); subCompute();
+  { const r = foldFit(v.folders, v.foldSeen, Array.isArray(v.subsOff) ? v.subsOff : defSubs()); folders = r.folders; subOff = new Set(r.off); } if (!folders.length) folders = [...FOLD]; foldSave(); save("iv-subsoff", [...subOff]); subCompute();
   showArch = v.arch !== false; save("iv-arch", showArch);
   { const f = +v.from || fromY, u = +v.full || 0; fromY = Math.max(SLMIN, Math.min(NOW_Y, u > f && u <= NOW_Y ? u : f)); fullY = fromY; save("iv-from", fromY); }
   // the years shown (views saved before 0.4.14 show every year)
@@ -7841,6 +7841,9 @@ dbg.__ivYaw = () => [view, csYaw, sphOn()];
 dbg.__ivLHall = () => { const r = $("#cv").getBoundingClientRect(); return LH.map(b => [b[0] + r.left, b[1] + r.top, b[2], b[3], N[b[4]].title]); };
 dbg.__ivLH = () => { const r = $("#cv").getBoundingClientRect(), b = LH[LH.length - 1]; return b ? [b[0] + r.left, b[1] + r.top, b[2], b[3], N[b[4]].title] : null; };
 dbg.__ivSense = { set: i => senseSet(i, true), steps: () => SSTEPS.length, trail: () => senseTrail.length, t: () => senseT };
+dbg.__ivFold = { state: () => ({ groups: [...FOLD], on: [...folders], off: [...subOff], cols: cols.map(c => c.ace) }), tree: p_ => { const f = FT.get(p_); return f ? { total: f.total, direct: f.direct, kids: [...f.kids] } : null; },
+  shown: dir => { let c = 0; for (let i=0;i<n;i++) if (vis[i] && N[i].path.startsWith(dir + "/")) c++; return c; },   // the notes under a folder that show now
+  at: p_ => { const i = PIDX.get(p_); if (i == null) return null; const c = cols.find(q => XA[i] >= q.x0 && XA[i] <= q.x1); return { ace: N[i].ace, sub: N[i].sub, title: N[i].title, shows: !!vis[i], col: c ? c.ace : null, there: Math.abs(X[i] - XA[i]) < 1 }; } };   // hook for automated checks
 dbg.__ivViews = { snap: () => snapView("t"), apply: v => applySaved(v), list: () => views };   // hook for automated checks
 
 // ---------- recorded tours: Record, click around, Stop. Only the trail of notes is kept (plus the map you started on). ----------
