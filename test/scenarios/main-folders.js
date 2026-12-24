@@ -6,7 +6,7 @@ module.exports = async ({ page, sleep, shot }) => {
   const D = (js, arg) => page.evaluate(([js, arg]) => new Function('D', 'a', 'return ' + js)(app.workspace.getLeavesOfType('ideaverse-maps')[0].view.debug, arg), [js, arg]);
   const list = async main => { await page.evaluate(async ([ID, main]) => { const p = app.plugins.plugins[ID]; p.settings.mainFolders = main; await p.saveSettings(); app.workspace.getLeavesOfType(ID)[0].view.debug.__ivFold = null; await p.rescan(); }, [ID, main]);
     await page.waitForFunction(ID => { const v = app.workspace.getLeavesOfType(ID)[0].view; return v.debug && v.debug.__ivFold && v.debug.__ivFold.state().cols.length; }, ID, { timeout: 30000 }); await sleep(250); };
-  const clear = () => page.evaluate(ID => { const s = app.plugins.plugins[ID].data.state; for (const k of ['iv-folders', 'iv-foldseen', 'iv-subsoff']) delete s[k]; }, ID);
+  const clear = () => page.evaluate(ID => { const s = app.plugins.plugins[ID].data.state; for (const k of ['iv-folders', 'iv-subsoff']) delete s[k]; }, ID);
   const pref = k => page.evaluate(([ID, k]) => app.plugins.plugins[ID].data.state[k] ?? null, [ID, k]);
   const state = () => D('D.__ivFold.state()'), shown = dir => D('D.__ivFold.shown(a)', dir), at = p => D('D.__ivFold.at(a)', p), tree = p => D('D.__ivFold.tree(a)', p);
   const snap = () => D('D.__ivViews.snap()'), apply = async v => { await D('(D.__ivViews.apply(a), 1)', v); await sleep(150); };
@@ -24,13 +24,22 @@ module.exports = async ({ page, sleep, shot }) => {
     await page.evaluate(async () => { await app.workspace.getLeaf('tab').openFile(app.vault.getAbstractFileByPath('Maps Probe.base')); });
   await page.waitForSelector('.ivm-bases .ivm canvas', { timeout: 60000 }); await sleep(3500);
   ok('opening a base writes no folder ticks to its file', /iv-fold/.test(await page.evaluate(() => app.vault.adapter.read('Maps Probe.base'))), false);
-  await page.evaluate(() => { for (const l of app.workspace.getLeavesOfType('bases')) l.detach(); }); await page.evaluate(b => app.vault.adapter.write('Maps Probe.base', b), base0); }
+  await page.evaluate(() => { for (const l of app.workspace.getLeavesOfType('bases')) l.detach(); }); await page.evaluate(b => app.vault.adapter.write('Maps Probe.base', b), base0);
+    // a base with ticks of its own, across a change of main folders (the main map's ticks and groups differ)
+    const inBase = js => page.evaluate(js => new Function('r', 'return ' + js)([...document.querySelectorAll('.ivm-bases .ivm')].find(e => e.offsetParent)), js);
+    const openBase = async main => { await page.evaluate(async ([ID, main]) => { const p = app.plugins.plugins[ID]; p.settings.mainFolders = main; await p.saveSettings(); p.graph = null; await app.workspace.getLeaf('tab').openFile(app.vault.getAbstractFileByPath('Maps Probe.base')); }, [ID, main]); await page.waitForSelector('.ivm-bases .ivm canvas', { timeout: 60000 }); await sleep(2500); await inBase("r.querySelector('#foldbtn').click()"); };
+    const closeBase = async () => { await sleep(1800); await page.evaluate(() => { for (const l of app.workspace.getLeavesOfType('bases')) l.detach(); }); await sleep(300); };
+    const ticks = () => inBase("[...r.querySelectorAll('#foldlist input:not([data-sub])')].filter(c => c.checked).map(c => c.value)");
+    await openBase([]); await inBase(`r.querySelector('#foldlist input[value="${Z}"]').click()`); await closeBase();
+    await page.evaluate(([ID, of]) => { app.plugins.plugins[ID].data.state['iv-folders'] = { on: ['Parts'], of }; }, [ID, [H, '0 - Inbox', '1 - Projects', AR, '3 - Resources', 'Parts', Z]]);
+    await openBase([H]); ok('a base keeps its own ticks when a folder is listed', await ticks(), [H, '0 - Inbox', '1 - Projects', AR, '3 - Resources', 'Parts']); await closeBase();
+    await page.evaluate(([ID, b]) => { app.plugins.plugins[ID].settings.mainFolders = []; app.plugins.plugins[ID].graph = null; return app.vault.adapter.write('Maps Probe.base', b); }, [ID, base0]); }
   await clear();
   await page.evaluate(() => app.commands.executeCommandById('ideaverse-maps:open')); await page.waitForSelector('.ivm canvas', { timeout: 60000 }); await sleep(1500);
   await page.evaluate(() => { document.querySelector('.ivm #xseg button[data-x="ace"]').click(); }); await sleep(800);
   await list([]); const all = (await state()).groups;
   ok('nothing listed: the top folders, A to Z', all, ['0 - Inbox', '1 - Projects', AR, '3 - Resources', 'Parts', Z]);
-  ok('nothing listed: no folder prefs written', [await pref('iv-folders'), await pref('iv-foldseen')], [null, null]);
+  ok('nothing listed: no folder prefs written', await pref('iv-folders'), null);
   const nH = await shown(H), nCL = await shown(CL), nEN = await shown(EN), nA = await shown(AR);
 
   if (PART.includes('2')) {
@@ -49,7 +58,11 @@ module.exports = async ({ page, sleep, shot }) => {
   await apply(vNoH); ok('old view, Health off: stays off', [await shown(H), await shown(AR)], [0, nA - nH]); ok('  and its box is unticked', (await state()).on.includes(H), false);
   await apply(vNoA); ok('old view, Areas off: Health off too', await shown(AR), 0);
   await apply(vOnlyH); ok('old view, only Health: just Health', [await shown(H), await shown(AR), await shown(Z)], [nH, nH, 0]);
-  await apply(vAll);
+  await apply(vAll); ok('Chord follows the same order', (await state()).arcs, ['(root)', Z, H, '0 - Inbox', '1 - Projects', AR, '3 - Resources', 'Parts']);
+  await open(H); await click(`.fonly[data-only="${H}/Logs"]`); const nL = await shown(H + '/Logs'), vLogs = await snap();
+  await list([]); ok('unlisted while only its Logs show: only they do', [await shown(H), await shown(AR), await shown(Z)], [nL, nL, 0]);
+  await apply(vAll); await apply(vLogs); ok('a view saved while it was listed: the same', [await shown(H), await shown(AR), await shown(Z)], [nL, nL, 0]);
+  await list([Z, H]); await apply(vAll);
 
   // moves while the map is open
   const pick = d => page.evaluate(d => app.vault.getMarkdownFiles().find(f => f.parent.path === d).path, d), nm = p => p.split('/').pop();
@@ -77,6 +90,7 @@ module.exports = async ({ page, sleep, shot }) => {
   ok('Work off, then Clients listed: stays off, unticked', [await shown(CL), (await state()).on.includes(CL)], [0, false]);
   await tick(CL); ok('ticked: Clients shows though Work is off', [await shown(CL), await shown(WK)], [nCL, nCL]);
   await list([CL]); ok('  and after a rescan', [await shown(CL), await shown(WK)], [nCL, nCL]);
+  await list([]); ok('  and once unlisted', [await shown(CL), await shown(WK)], [nCL, nCL]);
   await clear(); await list([WK]); await tick(WK); await list([WK, CL]); ok('Work listed and unticked, then Clients listed: off', await shown(CL), 0);
 
   // untick, rescan, unlist

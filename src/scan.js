@@ -55,29 +55,36 @@ export const DEFAULTS = {
   weights: { body_in: 1.0, body_out: 0.6, up_in: 0.3, both: 0.8, coll_in: 0.0 },
 };
 
-/** The folder group a note belongs to (ace) and the group's subfolder it sits in (sub, or the group itself).
-    A note's group is its top folder ("(root)" at the vault's top level), unless one of the main folders deeper in holds it:
-    then the deepest such folder is its group. */
-export function folderGroup(path, main) {
-  const parts = path.split("/");
-  let g = ""; for (const f of main || []) if (f.includes("/") && path.startsWith(f + "/") && f.length > g.length) g = f;
-  if (!g) return { ace: parts.length > 1 ? parts[0] : "(root)", sub: parts.length > 2 ? parts.slice(0, 2).join("/") : parts[0] };
-  const k = g.split("/").length;
-  return { ace: g, sub: parts.length > k + 1 ? parts.slice(0, k + 1).join("/") : g };
+/** The main folder deeper in that holds a folder path (or is it), the deepest if several do; else its top folder. */
+export function groupOf(dir, groups) {
+  let g = dir.split("/")[0]; for (const f of groups || []) if (f.length > g.length && (dir === f || dir.startsWith(f + "/"))) g = f;
+  return g;
 }
-/** Filter → Folders' saved choices, carried over to the folder groups there are now (fold), so listing or unlisting a main folder
-    never shows or hides a note by itself. list: the ticked groups (null: all); seen: the groups there were when it was saved (null: top
-    folders only); off: the subfolders switched off; has: whether a folder still holds notes.
-    A folder listed since shows if it showed inside its old group; one unlisted since goes back in as a subfolder, off if it was unticked. */
-export function foldCarry(fold, list, seen, off, has) {
-  const on = new Set(list || []), met = new Set(list ? [...on, ...(seen || [])] : []), hid = new Set(off);
-  const shows = f => {
-    if (met.has(f)) return on.has(f);
-    for (let q = f; q.includes("/"); ) { if (hid.has(q)) return false; q = q.slice(0, q.lastIndexOf("/")); if (met.has(q)) return on.has(q); }
-    return !list || list.some(g => g.startsWith(f + "/"));   // a top folder that had given all its notes to listed ones
-  };
-  const back = list ? (seen || []).filter(g => g.includes("/") && !fold.includes(g) && !on.has(g) && has(g)) : [];
-  return { folders: fold.filter(shows), off: [...new Set([...hid, ...back])].filter(k => !(k.includes("/") && fold.includes(k))) };
+/** The folder group a note belongs to (ace; "(root)" at the vault's top level) and the group's subfolder it sits in (sub, or the group itself). */
+export function folderGroup(path, main) {
+  if (!path.includes("/")) return { ace: "(root)", sub: path };
+  const dir = path.slice(0, path.lastIndexOf("/")), g = groupOf(dir, main);
+  return { ace: g, sub: dir === g ? g : g + "/" + dir.slice(g.length + 1).split("/")[0] };
+}
+/** Filter → Folders' saved choices, carried over to the folder groups there are now (fold), so listing or unlisting a main folder never
+    shows or hides a note by itself. list: the ticked groups (null: all); seen: the groups there were when they were saved (null: the top
+    folders); off: the subfolders switched off; dirs: every folder with notes right in it. When the groups changed, each folder that
+    showed still shows: its group is ticked, and what didn't show there is switched off. */
+export function foldCarry(fold, list, seen, off, dirs) {
+  if (seen ? seen.length === fold.length && fold.every(f => seen.includes(f)) : !fold.some(f => f.includes("/")))
+    return { folders: list ? fold.filter(f => list.includes(f)) : [...fold], off: [...off] };
+  const hid = new Set(off), all = !list || (seen && seen.every(f => list.includes(f)));   // with every group ticked, a new one is too
+  const shows = new Map(dirs.map(d => { const g = groupOf(d, seen); let on = !hid.has(d + "/.") && (!list || list.includes(g) || (all && !seen.includes(g)));
+    for (let q = d; on && q !== g; q = q.slice(0, q.lastIndexOf("/"))) if (hid.has(q)) on = false;
+    return [d, on]; }));
+  const out = [], folders = fold.filter(g => { const mine = dirs.filter(d => groupOf(d, fold) === g);
+    if (!mine.some(d => shows.get(d))) { out.push(...off.filter(k => k !== g && groupOf(k, fold) === g)); return false; }
+    const walk = p => { const here = mine.filter(d => d === p || d.startsWith(p + "/"));
+      if (!here.some(d => shows.get(d))) { out.push(p); return; }
+      if (shows.get(p) === false && here.includes(p)) out.push(p + "/.");
+      for (const k of new Set(here.filter(d => d !== p).map(d => p + "/" + d.slice(p.length + 1).split("/")[0]))) walk(k); };
+    walk(g); return true; });
+  return { folders, off: out };
 }
 const under = (rel, prefixes) => prefixes.some(p => p && (rel === p || rel.startsWith(p + "/")));
 const base = p => p.slice(p.lastIndexOf("/") + 1);
@@ -155,7 +162,7 @@ export async function scanVault(adapter, settings, onProgress) {
   }
   const PACKS = C.packs || "", ARCHIVE = C.archive || "";
   const isPack = p => !!PACKS && (p === PACKS || p.startsWith(PACKS + "/"));
-  C.mainFolders = (C.mainFolders || []).filter(f => !isPack(f));   // the Hidden until picked folder keeps its own switch
+  C.mainFolders = [...new Set(C.mainFolders || [])].filter(f => !isPack(f));   // the Hidden until picked folder keeps its own switch
   const skip = [...C.exclude, ARCHIVE].filter(Boolean);
 
   const all = adapter.files.slice().sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
