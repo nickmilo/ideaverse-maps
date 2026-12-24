@@ -211,6 +211,8 @@ The first time it runs, the plugin looks for home notes named Home, Home Base or
 
 Notes are dated by their `created` property. Capitalization doesn't matter, and similar names like `createdAt`, `date created` and `date` work too. You can add your own property names or reorder them in Settings → Date property, and the first one a note has wins. If a note has no date property, its date comes from a date in the file name, or else from when the file was made. A month or year on its own, like `2024-05` or `2024`, counts as the first day of that month or year. If your file dates come from git or a sync service, turn off Dates from files and use your own property instead.
 
+The maps group notes by your top folders: columns in Emergence, rows in Space-Time, arcs in Chord and so on. If your vault isn't arranged in ACE folders, or you'd like a folder deeper in to stand on its own, list your folders in Settings → Main folders, in the order you want them. A folder such as `Areas/Health` then gets its own column, and the folders you don't list follow.
+
 If your vault uses different property names, such as `collection` instead of `collections` or `parent` instead of `up`, you can set them in Settings → Property names. Up, Related, Collections and Rank each accept a list of names separated by commas.
 
 The map reads `[[wikilinks]]`. If your vault also has markdown links to notes, like `[text](folder/Note.md)`, turn on Settings → Markdown links.

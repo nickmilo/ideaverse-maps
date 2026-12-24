@@ -1,7 +1,7 @@
 /* Maps of the Ideaverse: the map itself. Ported from the standalone HTML map (index.html) with its logic intact:
    the page's code runs inside the plugin's view, scoped to `root`, with Obsidian handling storage, events and notes. */
 import { Menu, Notice, Platform, sanitizeHTMLToDom, setIcon } from "obsidian";
-import { parseDay } from "./scan.js";
+import { folderGroup, parseDay } from "./scan.js";
 import { LEAD_EMO, LINKHELP, LVGRAD, setCover } from "./spot.js";
 import { MK_CLASSIC, MK_DEFAULT, mkDefs, mkRender, mkSvg, mkValid } from "./mark.js";
 
@@ -31,9 +31,11 @@ const LEVELS = [
   {lv:2, name:"Linked notes"}, {lv:1, name:"Unlinked notes"}];
 const LV = Object.fromEntries(LEVELS.map(l => [l.lv, l]));
 const ACE = ["+","Atlas","Calendar","Efforts","x"];   // x sits at the far right
-// the top-level folders the scan found (ACE order first, any others A–Z); notes at the vault's top level always show
-const FOLD = (() => { const seen = new Set(N.filter(d => !d.archive && d.ace && d.ace !== "(root)").map(d => d.ace));
-  return [...ACE.filter(a => seen.has(a)), ...[...seen].filter(a => !ACE.includes(a)).sort((a,b) => a.localeCompare(b))]; })();
+// the folder groups the scan found: Settings → Main folders first, in their order, then the other top folders (ACE order first, any others A–Z);
+// a main folder deeper in is a group of its own. Notes at the vault's top level always show
+const MAINF = (D.settings && D.settings.main_folders) || [];
+const FOLD = (() => { const seen = new Set(N.filter(d => !d.archive && d.ace && d.ace !== "(root)").map(d => d.ace)), mine = MAINF.filter(a => seen.has(a));
+  return [...mine, ...ACE.filter(a => seen.has(a) && !mine.includes(a)), ...[...seen].filter(a => !ACE.includes(a) && !mine.includes(a)).sort((a,b) => a.localeCompare(b))]; })();
 // "+" and "x" are shown as the symbol, large, with their name small in parentheses
 const ACE_SYM = {"+":["+","(Inbox)"], "x":["x","(Xtras)"]};
 const GRAD = {5:["#f7c948","#e8538a"], 4:["#8a5bd6","#3466d6"], 3:["#4fc3ef","#5b2e91"]};
@@ -186,13 +188,14 @@ function computeFocus(){
 // everything under it) and "<folder>/." for the notes sitting directly in a folder that also has subfolders.
 const DIRN = new Array(n);   // each note's folder path
 const FT = new Map();        // folder path → {path, name, kids:[paths], direct, total}
+// a note's folder, counted from its group down (a main folder deeper in has a tree of its own, not a branch of its parent's)
+const ftAdd = (top, dir, dlt) => { if (!dir) return; let p = top;
+  const node = (q, name, parent) => { if (!FT.has(q)) { FT.set(q, {path: q, name, kids: [], direct: 0, total: 0}); if (parent && FT.has(parent)) FT.get(parent).kids.push(q); } FT.get(q).total += dlt; };
+  node(p, top, "");
+  if (dir !== top) for (const seg of dir.slice(top.length + 1).split("/")) { const parent = p; p += "/" + seg; node(p, seg, parent); }
+  FT.get(dir).direct += dlt; };
 for (let i=0;i<n;i++) { const d = N[i]; if (d.archive || !FOLD.includes(d.ace)) { DIRN[i] = null; continue; }
-  const dir = d.path.includes("/") ? d.path.slice(0, d.path.lastIndexOf("/")) : d.ace; DIRN[i] = dir;
-  const parts = dir.split("/"); let p = "";
-  for (let j = 0; j < parts.length; j++) { const parent = p; p = p ? p + "/" + parts[j] : parts[j];
-    if (!FT.has(p)) { FT.set(p, {path: p, name: parts[j], kids: [], direct: 0, total: 0}); if (parent) FT.get(parent).kids.push(p); }
-    FT.get(p).total++; }
-  FT.get(dir).direct++; }
+  const dir = d.path.includes("/") ? d.path.slice(0, d.path.lastIndexOf("/")) : d.ace; DIRN[i] = dir; ftAdd(d.ace, dir, 1); }
 for (const f of FT.values()) f.kids.sort((a, b) => FT.get(a).name.localeCompare(FT.get(b).name, undefined, {sensitivity: "base", numeric: true}));   // A–Z
 const subHid = new Uint8Array(n);
 function subCompute(){ subHid.fill(0); if (!subOff.size) return;
@@ -1613,7 +1616,7 @@ function layoutShelf(){
       if (lean) { RH[i] = -h; EX[i] = x - .6 - w + w/2*Math.cos(.22) + h*Math.sin(.22); EY[i] = by - h*Math.cos(.22); } };
     const section = (label) => { newRow(); secs.push({label, x: x0, y: baseY(row) - SB.SH - 4}); };
     // Shelve by A–Z, Created or Modified: one run per section, with a marker where the letter or year changes
-    const subOf = i => { const sb = N[i].sub || ""; return sb.includes("/") ? sb.slice(sb.indexOf("/") + 1) : ""; };
+    const subOf = i => { const sb = N[i].sub || "", a = N[i].ace; return sb.startsWith(a + "/") ? sb.slice(a.length + 1) : ""; };
     const sorted = ids => { const tk = i => shelfSort === "az" ? N[i].title.toLowerCase() : shelfSort === "modified" ? (N[i].mt || 0) : shelfSort === "folder" ? subOf(i).toLowerCase() + "\u0000" + String(isNaN(TV[i]) ? 0 : TV[i]).padStart(16, "0") : shelfSort === "tag" ? (TAGNEST ? tagOf(i).toLowerCase() : "") + "\u0000" + String(isNaN(TV[i]) ? 0 : TV[i]).padStart(16, "0") : (isNaN(TV[i]) ? -Infinity : TV[i]);
       const mk = i => shelfSort === "folder" ? (subOf(i) || "(top)") : shelfSort === "tag" ? (tagOf(i).includes("/") ? tagOf(i) : "#" + tagTop(i)) : shelfSort === "az" ? (N[i].title[0] || "?").toUpperCase() : shelfSort === "modified" ? (N[i].mt ? String(new Date(N[i].mt).getUTCFullYear()) : "?") : (isNaN(TV[i]) ? "?" : String(new Date(TV[i]).getUTCFullYear()));
       ids.sort((a, b) => { const p = tk(a), q = tk(b); return p < q ? -1 : p > q ? 1 : 0; }); let last = null, tp = null;
@@ -7500,14 +7503,11 @@ function drawLive(){ if (!LIVE.links.length && !LIVE.rings.length) return; const
   draw(); }   // keep drawing until the last flare fades
 if (host.onLinks) host.onLinks((p_, list) => { const i_ = PIDX.get(p_); if (i_ != null) { N[i_].mt = Date.now(); RECV++; } liveLinks(p_, list); recSync(); });   /* a note just changed moves to the top of Recents (0.8.235) */
 /* a note moved or renamed (0.8.175): its path, folder and name change in place and the map glides it to its new spot, no rescan */
-const ftAdd = (dir, dlt) => { if (!dir) return; const parts = dir.split("/"); let p = "";
-  for (let j = 0; j < parts.length; j++) { const parent = p; p = p ? p + "/" + parts[j] : parts[j]; if (!FT.has(p)) { FT.set(p, { path: p, name: parts[j], kids: [], direct: 0, total: 0 }); if (parent && FT.has(parent)) FT.get(parent).kids.push(p); } FT.get(p).total += dlt; }
-  FT.get(dir).direct += dlt; };
 function liveMove(oldP, newP){ const i = PIDX.get(oldP); if (i == null || dead || PIDX.has(newP)) return; const d = N[i];
-  const base = q => q.split("/").pop().replace(/\.md$/i, ""), parts = newP.split("/");
+  const base = q => q.split("/").pop().replace(/\.md$/i, ""), top0 = d.ace;
   PIDX.delete(oldP); PIDX.set(newP, i); if (d.title === base(oldP)) d.title = base(newP); d.path = newP;
-  d.ace = newP.includes("/") ? parts[0] : "(root)"; d.sub = parts.length > 2 ? parts.slice(0, 2).join("/") : parts[0];
-  if (DIRN[i]) ftAdd(DIRN[i], -1); DIRN[i] = !d.archive && FOLD.includes(d.ace) ? (newP.includes("/") ? newP.slice(0, newP.lastIndexOf("/")) : d.ace) : null; if (DIRN[i]) ftAdd(DIRN[i], 1);
+  Object.assign(d, folderGroup(newP, MAINF));
+  if (DIRN[i]) ftAdd(top0, DIRN[i], -1); DIRN[i] = !d.archive && FOLD.includes(d.ace) ? (newP.includes("/") ? newP.slice(0, newP.lastIndexOf("/")) : d.ace) : null; if (DIRN[i]) ftAdd(d.ace, DIRN[i], 1);
   FMC.delete(i); subCompute(); starsDirty = true; glowKey = "";
   for (const o of Object.values(EDS)) if (o.path === oldP) { o.path = newP; fillStrip(o, i); }
   for (const t of TABS) if (t.path === oldP) t.path = newP;
