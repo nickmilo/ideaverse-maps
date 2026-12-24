@@ -37,7 +37,7 @@ export class MapsSettingTab extends PluginSettingTab {
 
     new Setting(containerEl).setName("What's on the map").setHeading();
     folderList("Leave out", "Folders left off the map entirely (templates, system folders).", "exclude");
-    folderList("Main folders", "The folders the maps group your notes by, one per line, in the order you want them. A folder deeper in, like Areas/Health, becomes a group of its own. Top folders you don't list follow these. Empty: your top folders, as they are.", "mainFolders");
+    folderList("Main folders", "The folders the maps group your notes by, one per line, in the order you want them. A folder deeper in, like Areas/Health, becomes a group of its own. Top folders you don't list follow these, and the Hidden until picked folder keeps its own switch. Empty: your top folders, as they are.", "mainFolders");
     folderOne("Archive folder", "An old archive shown as its own layer. Its links never lift notes outside it.", "archive");
     folderOne("Hidden until picked", "A folder that's on the map but switched off by default, and never scored against the rest (for example, imported learning packs).", "packs");
     folderList("Big maps only", "Private folders: only their maps (Level 3 and up) appear.", "privateFolders");

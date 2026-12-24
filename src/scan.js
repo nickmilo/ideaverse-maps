@@ -141,6 +141,7 @@ export async function scanVault(adapter, settings, onProgress) {
   }
   const PACKS = C.packs || "", ARCHIVE = C.archive || "";
   const isPack = p => !!PACKS && (p === PACKS || p.startsWith(PACKS + "/"));
+  C.mainFolders = (C.mainFolders || []).filter(f => !isPack(f));   // the Hidden until picked folder keeps its own switch
   const skip = [...C.exclude, ARCHIVE].filter(Boolean);
 
   const all = adapter.files.slice().sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));

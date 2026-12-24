@@ -160,7 +160,14 @@ const curV = () => { try { return view; } catch (e) { return pref("iv-view", "em
 const yrEnd = () => yrv(curV()) ? YR1 : NOW_Y;
 const yrNarrow = () => !BYMT && !winSpan() && (YR0 > SLMIN || YR1 < NOW_Y), yrOn = () => yrv(curV()) && yrNarrow();
 let subOff = new Set(Array.isArray(pref("iv-subsoff", null)) ? pref("iv-subsoff", null) : []);   // subfolders switched off inside a shown folder (the buried › in Folders)
-let folders = pref("iv-folders", null); if (!Array.isArray(folders)) folders = [...FOLD]; folders = folders.filter(f => FOLD.includes(f));
+// a saved list of ticked folders, against the groups there are now: a main folder deeper in that the list never met
+// (picked in Settings since) takes its top folder's tick, so it doesn't drop off the map; `seen` is the groups the list did meet
+const foldFill = (list, seen) => { const k = new Set(Array.isArray(seen) ? seen : []);
+  return FOLD.filter(f => list.includes(f) || (f.includes("/") && !k.has(f) && list.includes(f.slice(0, f.indexOf("/"))))); };
+let folders = pref("iv-folders", null);
+{ const f0 = folders, s0 = pref("iv-foldseen", null); folders = Array.isArray(f0) ? foldFill(f0, s0) : [...FOLD];
+  if (Array.isArray(f0) && folders.some(f => !f0.includes(f))) save("iv-folders", folders);   // the groups it took in stay ticked once they count as met
+  if (!Array.isArray(s0) || s0.join("\n") !== FOLD.join("\n")) save("iv-foldseen", FOLD); }
 // Bases (Filter → Bases): the base views picked, as "path::view name"; BQS marks the notes they hold (null: no base filter)
 let BQ = pref("iv-bq", []); if (!Array.isArray(BQ)) BQ = []; let BQS = null, BQCTX = false, applyBQ = async () => {};
 // Filter → MOCs: maps picked by path; the map keeps them and the notes linked to them, 1 or 2 steps out (like Focus)
@@ -202,8 +209,9 @@ function subCompute(){ subHid.fill(0); if (!subOff.size) return;
   for (let i=0;i<n;i++) { const dir = DIRN[i]; if (!dir) continue;
     if (subOff.has(dir + "/.")) { subHid[i] = 1; continue; }
     let p = dir; while (p) { if (subOff.has(p)) { subHid[i] = 1; break; } const k_ = p.lastIndexOf("/"); p = k_ > 0 ? p.slice(0, k_) : ""; } } }
-// old saves kept a subfolder key equal to the folder itself for its loose notes
-for (const k_ of [...subOff]) if (FOLD.includes(k_)) { subOff.delete(k_); subOff.add(k_ + "/."); }
+// old saves kept a subfolder key equal to the folder itself for its loose notes; a subfolder switched off before it became
+// a main folder of its own comes back on (its tick in Folders is what shows or hides it now)
+for (const k_ of [...subOff]) if (FOLD.includes(k_)) { subOff.delete(k_); if (!k_.includes("/")) subOff.add(k_ + "/."); }
 // learning packs (x/Packs) are on the map but off by default: tick them in the drill-down when you want one
 const PACKS = PACKS0, defSubs = () => new Set(FT.has(PACKS) ? [PACKS] : []), isDefSubs = () => subOff.size === defSubs().size && [...defSubs()].every(k_ => subOff.has(k_));
 if (!pref("iv-packs1", false)) { if (FT.has(PACKS)) subOff.add(PACKS); save("iv-packs1", true); save("iv-subsoff", [...subOff]); }
@@ -6625,20 +6633,22 @@ const foldName = f => ACE_SYM[f] ? `${f} ${ACE_SYM[f][1]}` : f;
 $("#archn").textContent = N.filter(d => d.archive).length.toLocaleString();
 let foldOpen = new Set();   // folder paths whose subfolders are showing in the menu
 function subApply(){ save("iv-subsoff", [...subOff]); subCompute(); syncRange(); relayout(true); renderFoldList(); }
-const ancestors = p => { const out = []; let q = p; while (q.includes("/")) { q = q.slice(0, q.lastIndexOf("/")); out.unshift(q); } return out; };   // top folder first
+// the group a folder path belongs to: the deepest main folder holding it (or it itself), else its top folder
+const grp = p => { let g = p.split("/")[0]; for (const f of FOLD) if (f.length > g.length && (p === f || p.startsWith(f + "/"))) g = f; return g; };
+const ancestors = p => { const g = grp(p), out = []; let q = p; while (q.includes("/")) { q = q.slice(0, q.lastIndexOf("/")); if (q !== g && !q.startsWith(g + "/")) break; out.unshift(q); } return out; };   // its group first
 const realPath = p => p.endsWith("/.") ? p.slice(0, -2) + "/x" : p;   // loose notes of a folder sit "under" it
 function showOnly(target){   // just this folder (and everything in it): every sibling along the way off, and loose notes of each ancestor off
-  const top = target.split("/")[0]; folders = [top]; save("iv-folders", folders); subOff = new Set();
+  const top = grp(target); folders = [top]; save("iv-folders", folders); subOff = new Set();
   for (const a of ancestors(realPath(target))) { const f = FT.get(a); if (f.direct && a + "/." !== target) subOff.add(a + "/."); for (const k_ of f.kids) if (k_ !== target && !target.startsWith(k_ + "/")) subOff.add(k_); }
   subApply(); }
 function subOn(path){   // turn a folder back on: lift any switched-off ancestor, keeping its other contents off
-  const top = path.split("/")[0];
+  const top = grp(path);
   if (!folders.includes(top)) { folders = FOLD.filter(x => x === top || folders.includes(x)); save("iv-folders", folders); const f = FT.get(top); if (f.direct) subOff.add(top + "/."); for (const k_ of f.kids) subOff.add(k_); }
   for (const a of ancestors(realPath(path))) if (subOff.has(a)) { subOff.delete(a); const f = FT.get(a); if (f.direct) subOff.add(a + "/."); for (const k_ of f.kids) subOff.add(k_); }
   subOff.delete(path); if (!path.endsWith("/.")) for (const k_ of [...subOff]) if (k_.startsWith(path + "/")) subOff.delete(k_); }
-function subShown(path){ const top = path.split("/")[0]; if (!folders.includes(top) || subOff.has(path)) return false;
+function subShown(path){ const top = grp(path); if (!folders.includes(top) || subOff.has(path)) return false;
   for (const a of ancestors(realPath(path))) if (subOff.has(a)) return false; return true; }
-function subPartial(path){ for (const k_ of subOff) if (k_.startsWith(path + "/") && k_ !== PACKS) return true; return false; }   // packs being off is the norm, not "some"
+function subPartial(path){ const g = grp(path); for (const k_ of subOff) if (k_.startsWith(path + "/") && k_ !== PACKS && grp(k_) === g) return true; return false; }   // packs being off is the norm, not "some"
 function subRows(path, depth){   // an open folder's children, and theirs for any that are open too
   const f = FT.get(path); let h = "";
   const row = (p_, name, count, hasKids, loose) => { const on = subShown(p_), part = !loose && on && subPartial(p_), op = foldOpen.has(p_);
@@ -6658,8 +6668,8 @@ function renderFoldList(){
   $("#foldlist").querySelectorAll(".fonly").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); showOnly(b.dataset.only); });
   $("#foldlist").querySelectorAll("input:not([data-sub])").forEach(cb => cb.onchange = () => {
     folders = FOLD.filter(f => f === cb.value ? cb.checked : folders.includes(f));
-    for (const k_ of [...subOff]) if (k_.split("/")[0] === cb.value) subOff.delete(k_);   // a top folder toggles whole (packs stay off until picked)
-    if (cb.value === PACKS.split("/")[0] && FT.has(PACKS)) subOff.add(PACKS);
+    for (const k_ of [...subOff]) if (grp(k_) === cb.value) subOff.delete(k_);   // a top folder toggles whole (packs stay off until picked)
+    if (PACKS && cb.value === grp(PACKS) && FT.has(PACKS)) subOff.add(PACKS);
     save("iv-folders", folders); subApply(); });
 }
 function syncFold(){
@@ -7553,7 +7563,7 @@ function viewSummary(v){
   return bits.join(" · ");
 }
 function snapView(name){
-  return {name, view, mode, folders:[...folders], subsOff:[...subOff], arch:showArch, from:fromY, full:fullY, yr:[YR0, YR1], colls:[...colls], collMode, lanes, subOrder, links:showAll,
+  return {name, view, mode, folders:[...folders], foldSeen:[...FOLD], subsOff:[...subOff], arch:showArch, from:fromY, full:fullY, yr:[YR0, YR1], colls:[...colls], collMode, lanes, subOrder, links:showAll,
     focus: focus >= 0 ? N[focus].path : null, fDir, fDepth, sel: sel >= 0 ? N[sel].path : null,
     tl: senseT != null ? {t: senseStepStart, step: senseStep} : null,   // where the time-lapse stands (null = all time)
     dome: domeOn() ? {yaw: +domeYaw.toFixed(3), pitch: +domePitch.toFixed(3)} : null,
@@ -7588,7 +7598,7 @@ function applySaved(v){
     root.querySelectorAll("#vseg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === tabOf())));
     root.dataset.view = view; syncTimebar(); }   // the map's buttons and layout follow the view
   modeKeep = null; mode = (v.mode === "time" || v.mode === "ace" || AXES[v.mode]) ? v.mode : "time"; if (view === "spacetime") mode = "time"; else save("iv-x", mode);
-  folders = (v.folders || FOLD).filter(f => FOLD.includes(f)); if (!folders.length) folders = [...FOLD]; save("iv-folders", folders); subOff = Array.isArray(v.subsOff) ? new Set(v.subsOff) : defSubs(); save("iv-subsoff", [...subOff]); subCompute();
+  folders = foldFill(v.folders || FOLD, v.foldSeen); if (!folders.length) folders = [...FOLD]; save("iv-folders", folders); subOff = Array.isArray(v.subsOff) ? new Set(v.subsOff) : defSubs(); save("iv-subsoff", [...subOff]); subCompute();
   showArch = v.arch !== false; save("iv-arch", showArch);
   { const f = +v.from || fromY, u = +v.full || 0; fromY = Math.max(SLMIN, Math.min(NOW_Y, u > f && u <= NOW_Y ? u : f)); fullY = fromY; save("iv-from", fromY); }
   // the years shown (views saved before 0.4.14 show every year)
