@@ -1,7 +1,7 @@
 /* Maps of the Ideaverse: the map itself. Ported from the standalone HTML map (index.html) with its logic intact:
    the page's code runs inside the plugin's view, scoped to `root`, with Obsidian handling storage, events and notes. */
 import { Menu, Notice, Platform, sanitizeHTMLToDom, setIcon } from "obsidian";
-import { folderGroup, parseDay } from "./scan.js";
+import { folderGroup, foldFill as foldFillIn, parseDay } from "./scan.js";
 import { LEAD_EMO, LINKHELP, LVGRAD, setCover } from "./spot.js";
 import { MK_CLASSIC, MK_DEFAULT, mkDefs, mkRender, mkSvg, mkValid } from "./mark.js";
 
@@ -160,10 +160,8 @@ const curV = () => { try { return view; } catch (e) { return pref("iv-view", "em
 const yrEnd = () => yrv(curV()) ? YR1 : NOW_Y;
 const yrNarrow = () => !BYMT && !winSpan() && (YR0 > SLMIN || YR1 < NOW_Y), yrOn = () => yrv(curV()) && yrNarrow();
 let subOff = new Set(Array.isArray(pref("iv-subsoff", null)) ? pref("iv-subsoff", null) : []);   // subfolders switched off inside a shown folder (the buried › in Folders)
-// a saved list of ticked folders, against the groups there are now: a main folder deeper in that the list never met
-// (picked in Settings since) takes its top folder's tick, so it doesn't drop off the map; `seen` is the groups the list did meet
-const foldFill = (list, seen) => { const k = new Set(Array.isArray(seen) ? seen : []);
-  return FOLD.filter(f => list.includes(f) || (f.includes("/") && !k.has(f) && list.includes(f.slice(0, f.indexOf("/"))))); };
+// the ticked folders saved before a main folder was lifted out of its parent: it takes its parent's tick (foldFill, in scan.js)
+const foldFill = (list, seen) => foldFillIn(FOLD, list, seen);
 let folders = pref("iv-folders", null);
 { const f0 = folders, s0 = pref("iv-foldseen", null); folders = Array.isArray(f0) ? foldFill(f0, s0) : [...FOLD];
   if (Array.isArray(f0) && folders.some(f => !f0.includes(f))) save("iv-folders", folders);   // the groups it took in stay ticked once they count as met

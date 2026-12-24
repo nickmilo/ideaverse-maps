@@ -1,6 +1,6 @@
 // node test/main-folders.mjs: the folder group each note belongs to (Settings → Main folders)
 import assert from "node:assert/strict";
-import { folderGroup } from "../src/scan.js";
+import { folderGroup, foldFill } from "../src/scan.js";
 
 const eq = (path, main, ace, sub) => assert.deepEqual(folderGroup(path, main), { ace, sub }, path);
 
@@ -22,3 +22,12 @@ eq("2 - Areas/Health/Logs/2026/Note.md", M, "2 - Areas/Health/Logs", "2 - Areas/
 // a folder whose name only starts the same isn't inside it
 eq("2 - Areas/Healthy/Note.md", M, "2 - Areas", "2 - Areas/Healthy");
 console.log("main-folders: ok");
+
+// ticks saved in Filter → Folders before a folder was lifted out of its parent
+const FOLD = ["Z", "A/E", "A/H", "F", "A", "R"];
+assert.deepEqual(foldFill(FOLD, ["A", "R", "Z"], null), ["Z", "A/E", "A/H", "A", "R"], "lifted folders take a ticked parent's tick");
+assert.deepEqual(foldFill(FOLD, ["R", "Z"], null), ["Z", "R"], "an unticked parent keeps them off");
+assert.deepEqual(foldFill(FOLD, ["A", "R", "Z"], FOLD), ["Z", "A", "R"], "once met, an unticked lifted folder stays off");
+assert.deepEqual(foldFill(FOLD, ["A", "A/E"], ["Z", "A/E", "F", "A", "R"]), ["A/E", "A/H", "A"], "only the folders the list never met take the tick");
+assert.deepEqual(foldFill(["A/E", "R"], ["A", "R"], null), ["A/E", "R"], "a parent with nothing left in it still passes on its tick");
+console.log("fold fill: ok");

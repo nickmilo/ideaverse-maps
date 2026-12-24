@@ -65,6 +65,12 @@ export function folderGroup(path, main) {
   const k = g.split("/").length;
   return { ace: g, sub: parts.length > k + 1 ? parts.slice(0, k + 1).join("/") : g };
 }
+/** A saved list of ticked folder groups, against the groups there are now (fold): a main folder deeper in that the list never
+    met (picked in Settings since) takes its top folder's tick, so it doesn't drop off the map. seen: the groups the list did meet. */
+export function foldFill(fold, list, seen) {
+  const k = new Set(Array.isArray(seen) ? seen : []);
+  return fold.filter(f => list.includes(f) || (f.includes("/") && !k.has(f) && list.includes(f.slice(0, f.indexOf("/")))));
+}
 const under = (rel, prefixes) => prefixes.some(p => p && (rel === p || rel.startsWith(p + "/")));
 const base = p => p.slice(p.lastIndexOf("/") + 1);
 const stem = p => { const b = base(p), d = b.lastIndexOf("."); return d > 0 ? b.slice(0, d) : b; };
