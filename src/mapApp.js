@@ -1255,6 +1255,10 @@ function arcHeaders(yTop){
 const CHX = new Float32Array(n), CHY = new Float32Array(n), CHC = new Int16Array(n);
 const CH_C = {x: WW/2, y: WH/2}, CH_R = 820;
 const CH_HUE = {"+":"#d99a2b", "Atlas":"#3f7fd0", "Calendar":"#2f9f78", "Efforts":"#d0503f", "x":"#8b8b95"};
+// any other top folder (PARA, Johnny Decimal, your own) takes the next color no ACE folder here is using, in folder order, instead of gray.
+// The list stays apart from the ACE colors, the level gradients and the two grays, also under color-blind vision, and reads at 3:1 on black and on white.
+{ const PAL = ["#af2b25","#ae459a","#8688fe","#c97f14","#7e40ac","#ba80bf","#578156","#bf59b3"], used = new Set(FOLD.map(a => CH_HUE[a]).filter(Boolean)), free = PAL.filter(c => !used.has(c));
+  FOLD.filter(a => !CH_HUE[a]).forEach((a, j) => CH_HUE[a] = free[j % free.length]); }
 // tags (Bookshelf and Chord can group by them): a note's first tag decides; its first level is the group, its second the subgroup
 const HASTAGS = N.some(d => d.tags && d.tags.length);
 // Tags can be switched off (TMOFF: lowercase first levels; "" is No tag), on Treemap, Bookshelf and Chord alike.
@@ -1272,7 +1276,8 @@ const CHCAT_F = (() => {
   for (const d of N) by.set(key(d), (by.get(key(d)) || 0) + 1);
   const name = d => { const k_ = key(d); return d.archive || by.get(k_) >= 60 ? k_ : `${d.ace} · other`; };
   const cats = new Map(); N.forEach((d,i) => { const nm = name(d); if (!cats.has(nm)) cats.set(nm, {name:nm, ace: d.archive ? "x" : d.ace, ids:[]}); cats.get(nm).ids.push(i); });
-  const order = ["+","Atlas","Calendar","Efforts","x"], list = [...cats.values()].sort((a,b) => order.indexOf(a.ace) - order.indexOf(b.ace) || (a.name.endsWith("· other") - b.name.endsWith("· other")) || b.ids.length - a.ids.length);
+  // folders in FOLD's order (ACE first, then the rest A to Z), so each top folder's arcs sit together; root notes, then the archive, last
+  const rk = a => a === "x" ? 1e4 : FOLD.includes(a) ? FOLD.indexOf(a) : 1e3, list = [...cats.values()].sort((a,b) => rk(a.ace) - rk(b.ace) ||(a.name.endsWith("· other") - b.name.endsWith("· other")) || b.ids.length - a.ids.length);
   list.forEach((c, j) => { c.id = j; c.short = c.name === "x/z archive" ? c.name : c.name === "+" ? "+" : c.name === "+ · other" ? "+ · other" : c.name.includes(" · other") ? c.name : c.name.split("/").pop(); });
   return list; })();
 const CHCAT_T = (() => {   // one arc a year, oldest first; undated notes at the end
@@ -1330,7 +1335,7 @@ function layoutChord(){
       const r = CH_R*(lv >= 3 ? 1.0 + .012*(lv - 3) : lv === 2 ? .955 + .03*h : .91 + .035*h);   // higher levels sit on the outer edge of the band
       CHX[i] = CH_C.x + r*Math.cos(a); CHY[i] = CH_C.y + r*Math.sin(a); }); }
 }
-const chHue = c => c.hue || CH_HUE[c.ace] || "#888";
+const chHue = c => c.hue || CH_HUE[c.ace] || "#545f68";   // the root gray the other maps and the legend use
 
 // ---------- Chord Sphere (experimental): the chord ring wrapped onto a globe you orbit from outside ----------
 // Each kind is a wedge from pole to pole (Level 5 toward the North Pole, Level 1 toward the South); the bundled ribbons
@@ -1435,7 +1440,7 @@ const hexHsl = (hex, dl, ds) => { const m = /^#?(..)(..)(..)$/.exec(hex || "#888
   const mx = Math.max(r,g,b), mn = Math.min(r,g,b), l = (mx+mn)/2, d_ = mx - mn; let h = 0, s = 0;
   if (d_) { s = d_/(1 - Math.abs(2*l - 1)); h = mx === r ? ((g-b)/d_ + 6) % 6 : mx === g ? (b-r)/d_ + 2 : (r-g)/d_ + 4; h *= 60; }
   return `hsl(${Math.round(h)},${Math.round(Math.max(0, Math.min(1, s + (ds || 0)))*100)}%,${Math.round(Math.max(.08, Math.min(.92, l + (dl || 0)))*100)}%)`; };
-const aceHue = d => CH_HUE[d.archive ? "x" : d.ace] || "#7a8a99";
+const aceHue = d => CH_HUE[d.archive ? "x" : d.ace] || "#545f68";
 function lvFill(i, x, y, r){ const lv = N[i].level; if (lv < 3) return lv === 2 ? css.l2 : css.l1; const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, GRAD[lv][0]); g.addColorStop(1, GRAD[lv][1]); return g; }
 function rectPick(x, y){ let best = -1, ba = Infinity;   // the smallest rectangle under the point
   for (let i=0;i<n;i++) { if (!RW[i] || !VV(i)) continue; const h = Math.abs(RH[i]); if (x >= RX[i] && x <= RX[i] + RW[i] && y >= RY[i] && y <= RY[i] + h) { const a = RW[i]*h + (RH[i] < 0 ? 1e9 : 0); if (a < ba) { ba = a; best = i; } } }   // leaning books answer only on their own footprint, and upright books win
@@ -7375,8 +7380,10 @@ function legend(){
     + `<div style="margin-top:4px;color:var(--ink)">${senseSrc === "ai" ? `Placed by a one-time AI pass${SAI && SAI.date ? ` (${esc(SAI.date)})` : ""}` : "Placed by rules, no AI"}${syFull() ? "" : ` · ${SY0}–${SY1}`}</div><div style="opacity:.85">Left–right: reflection → expression</div><div style="opacity:.85">Up–down: bottom-up → top-down</div>`
     + `<div style="margin-top:4px;opacity:.85">▶ plays by month or week: each new note pops, streaks, drops or spirals to its spot</div>`; return; }
   html($("#legend")).v = `<div class="lh"><span>${view === "spacetime" ? "Legend · Space-Time" : "Legend"}</span><span class="lc" id="legclose" aria-hidden="true" title="Click anywhere to collapse">‹</span></div>` + LEVELS.map(L => {
-    const sw = L.lv >= 3 ? `background:linear-gradient(135deg,${GRAD[L.lv][0]},${GRAD[L.lv][1]});${lvSw(L.lv)}` : `background:${L.lv===2?css.l2:css.l1}`;
-    return `<div><i style="${sw}"></i>${L.lv} · ${L.name} <span style="margin-left:auto;padding-left:10px">${(cnt[L.lv]||0).toLocaleString()}</span></div>`;
+    // Treemap, Mosaic and Bookshelf paint linked and unlinked notes (and, with "Color every note by its folder", every note) in their folder's color: no swatch then
+    const fold = ["treemap", "mosaic", "shelf"].includes(view) && (L.lv < 3 || (view !== "shelf" && FCOL()));
+    const sw = fold ? "background:none" : L.lv >= 3 ? `background:linear-gradient(135deg,${GRAD[L.lv][0]},${GRAD[L.lv][1]});${lvSw(L.lv)}` : `background:${L.lv===2?css.l2:css.l1}`;
+    return `<div><i style="${sw}"></i>${L.lv} · ${L.name}${fold ? (L.lv === 1 ? ", darker" : ", in their folder's color") : ""} <span style="margin-left:auto;padding-left:10px">${(cnt[L.lv]||0).toLocaleString()}</span></div>`;
   }).join("") + (showArch && hasArch ? `<div><i style="background:none;border:1.5px solid ${css.muted}"></i>Archive (rings)</div>` : "") + `<div style="margin-top:4px"><i class="ln" style="border-color:${css.up}"></i>links above</div><div><i class="ln" style="border-color:${css.down}"></i>links below</div>` + (`<div><i class="ln" style="border-color:${css.upp}"></i>up property</div><div><i class="ln" style="border-color:${css.rel}"></i>related property</div><div><i class="ln" style="border-color:${css.prop}"></i>other properties (actors, director, by, next…)</div>`) + (focus >= 0 ? `<div><i class="ln" style="border-color:${css.muted};opacity:.5;border-top-width:1px"></i>links between the other notes in focus</div>` : "");
   if (view === "spacetime" && !domeOn()) $("#legend").createDiv({ text: "Time is on the x-axis. \u201cSpace,\u201d as represented by folder structure, is on the y-axis. In each row, higher levels sit higher.", attr: { style: "margin-top:4px;opacity:.85;max-width:300px;white-space:normal" } });
   if (view === "tree") { const k_ = $("#legend").createDiv({ cls: "lgtree" });   // Tree's own key: leaves by age, the lit way home
@@ -7391,6 +7398,12 @@ function legend(){
     const rows = Object.entries(PD).map(([dk, d]) => [d.col, d.name, cnt[dk] || 0]); if (globeOn()) rows.push([CR_COL, "The Creator's Continent", CREATOR.groups.reduce((t, g) => t + g.ids.length, 0)]);
     for (const [col, name, c] of rows) { if (!c) continue; const row = box.createDiv(); row.createEl("i", { attr: { style: `background:${col}` } }); row.appendText(`${name} · ${c.toLocaleString()}`); }
     box.createDiv({ text: "Filled dots are linked notes, rings are unlinked; maps and hubs keep their level shapes.", attr: { style: "white-space:normal;opacity:.85" } }); }
+  // folder colors: the maps that paint notes or arcs by top folder say which color is which folder, with the notes shown in each
+  if (["treemap", "mosaic", "shelf"].includes(view) || (view === "chord" && chordBy === "folders" && CHCAT_F.filter(c => c.ids.some(i => vis[i])).length > 1)) {   // one folder shown: Chord colors arcs by year instead
+    const cnt = new Map(); for (let i = 0; i < n; i++) { if (!vis[i]) continue; const d = N[i], k = d.archive ? "\u0000arch" : d.ace; cnt.set(k, (cnt.get(k) || 0) + 1); }
+    const keys = [...FOLD, "(root)", "\u0000arch"].filter(a => cnt.get(a));
+    if (keys.length) { const box = $("#legend").createDiv({ cls: "lghi" }); box.createDiv({ text: view === "chord" ? "Colors: each arc's top folder" : "Colors: each note's top folder" + (view !== "shelf" && FCOL() ? "" : " (maps and hubs keep their level colors)"), attr: { style: "color:var(--ink);white-space:normal" } });
+      for (const a of keys) { const row = box.createDiv(); row.createEl("i", { attr: { style: `background:${a === "(root)" ? "#545f68" : CH_HUE[a === "\u0000arch" ? "x" : a]}` } }); row.appendText(`${a === "\u0000arch" ? "Archive" : a === "(root)" ? "Vault root" : a} · ${cnt.get(a).toLocaleString()}`); } } }
   if (expOn() && EXP[view].about) { const det = $("#legend").createEl("details", { cls: "lgabout" }); det.createEl("summary", { text: "How this map works" });   // the long explanation, folded away
     for (const para of EXP[view].about) det.createEl("p", { text: para }); det.addEventListener("click", e => e.stopPropagation()); }
   if (csphOn()) $("#legend").createDiv({ text: CSPH === "out" ? "Corona: every kind is a wedge of the globe (Level 5 toward the North Pole); the links between kinds arc out over the surface. Drag to turn it, scroll to zoom." : "Tesla: every kind is a wedge of a glass globe (Level 5 toward the North Pole); the links between kinds cross through the inside. Drag to turn it, scroll to zoom.", attr: { style: "margin-top:4px;opacity:.85;max-width:300px;white-space:normal" } });
@@ -8346,7 +8359,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   // Mosaic and Treemap: color every note by its folder
   { const fa = mo.createDiv({ cls: "mosec emoany foldany" }); fa.hidden = true; const r = fa.createEl("label", { cls: "mini lcemo" }); const cb = r.createEl("input", { type: "checkbox" }); r.createEl("i", { cls: "sw" }); r.createSpan({ text: "Color every note by its folder" });
     const f0 = FUI.emoany; FUI.emoany = () => { if (f0) f0(); fa.hidden = !(view === "mosaic" || view === "treemap"); cb.checked = FCOL(); };
-    cb.onchange = () => { FOLDC = { ...FOLDC, [view]: cb.checked }; save("iv-foldc", FOLDC); draw(); }; }
+    cb.onchange = () => { FOLDC = { ...FOLDC, [view]: cb.checked }; save("iv-foldc", FOLDC); legend(); draw(); }; }
   const hasLay = () => [...$("#laygrp").children].some(el => !el.hidden && !el.classList.contains("glbl"));
   const variants = () => view === "emergence" || view === "spacetime" ? "#emerpop" : view === "stars" ? "#starpop" : view === "sense" ? (SAI ? "#sensepop" : "#senseemo") : null;
   toggleMapOpts = b => { const open = mo.hidden; closePops("#mapopts"); if (typeof closeColl === "function") closeColl(); if (!open) { mo.hidden = true; b.setAttribute("aria-expanded", "false"); return; }
