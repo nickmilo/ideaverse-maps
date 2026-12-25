@@ -52,6 +52,8 @@ export const DEFAULTS = {
   l5Top: 0,               // the N highest-scoring notes become Level 5; 0 = scale with the vault
   l4MapLinks: 3, l3MinOut: 10, l3Density: 0.5, promoteL4: 6.5, promoteL3: 5.5, navJaccard: 0.7,
   weights: { body_in: 1.0, body_out: 0.6, up_in: 0.3, both: 0.8, coll_in: 0.0 },
+  senseLean: [],          // Sensemakers: how your tags and folders lean, [{on: "#zettel", x: 6, y: -5}]
+  senseWriting: 1, sensePull: .3, senseSpread: .6,   // Sensemakers: how much the writing clues count, the pull of linked notes, and even spacing
 };
 
 const under = (rel, prefixes) => prefixes.some(p => p && (rel === p || rel.startsWith(p + "/")));

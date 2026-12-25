@@ -58,7 +58,9 @@ Starfield's menu lets you switch to 3D, set how strongly the galaxies glow (Clea
 
 ### Sensemakers
 
-Sensemakers sorts your notes into four ways of working with ideas. A Synthesizer reflects from the top down, a Producer expresses from the top down, an Inner Guide reflects from the bottom up, and a Creative expresses from the bottom up. Each note is placed by simple rules about where it lives and how it's written, such as its folder, its headings and lists, its checkboxes and due dates, and whether it's written in the first person. No AI is involved. Click a note to see exactly which clues placed it. **Show emojis** in its gear puts each note's emoji in place of its dot, as on Linear Calendar.
+Sensemakers sorts your notes into four ways of working with ideas. A Synthesizer reflects from the top down, a Producer expresses from the top down, an Inner Guide reflects from the bottom up, and a Creative expresses from the bottom up. Each note is placed by simple rules about where it lives and how it's written, such as its folder, its headings and lists, its checkboxes and due dates, and whether it's written in the first person. No AI is involved. Click a note to see exactly which clues placed it.
+
+**Settings → Sensemakers** sets where each kind of note leans. Give a #tag or folder a row and drag its two sliders, Reflection to Expression and Bottom-up to Top-down; an open map moves as you do. **Suggest rows** adds one for each common kind of note your tags or top folders name. Below the rows, three more sliders set how much the way a note is written counts, how far notes are drawn toward the ones they're linked with, and how evenly crowded notes are spread. **Show emojis** in its gear puts each note's emoji in place of its dot, as on Linear Calendar.
 
 ![Sensemakers: the four quadrants, with a note's reasons in the panel](docs/sensemaking.png)
 <sub>Sensemakers in the Soft Paper theme. The panel explains why this note counts as a Synthesizer.</sub>

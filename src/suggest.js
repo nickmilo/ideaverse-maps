@@ -35,6 +35,7 @@ export class FieldSuggest extends AbstractInputSuggest {
 export class VaultNames {
   constructor(app) { this.app = app; }
   folders() { return az(this.app.vault.getAllLoadedFiles().filter(f => f instanceof TFolder && f.path !== "/").map(f => f.path)); }
+  topFolders() { return this.folders().filter(p => !p.includes("/")); }
   files(...ext) { return az(this.app.vault.getFiles().filter(f => ext.includes(low(f.extension))).map(f => f.path)); }
   isFile(path) { return this.app.vault.getAbstractFileByPath(path) instanceof TFile; }
   /** Every tag, and the tags above nested ones (#map for #map/draft). null: this Obsidian doesn't say (getTags isn't in the public API). */

@@ -19,18 +19,19 @@ module.exports = async ({ page: main, sleep }) => {
     "Idea Emergence levels": ["Home notes", "Map folders and tags", "Map collections", "Level 5 seats"],
     "Property names": ["Up", "Related", "Collections", "Rank", "Properties to plot"],
     "Emoji labels": ["Base", "Column"],
+    "Sensemakers": ["Where each kind of note leans", "Add rows", "How it's written", "Pull toward linked notes", "Even spacing"],
     "PKM Planet": ["Map image", "Creator's Continent image"] }, KEYS = Object.keys(WANT);
   const pages = await main.evaluate(() => !!app.setting.openPagePath); console.log('sub-pages:', pages, await main.title());
   await shot('main');
   if (!pages) { const all = ['Rescan', ...KEYS.flatMap(k => k === 'Emoji labels' && WANT[k].length > 2 ? WANT[k] : [k, ...WANT[k]]), 'Finding your way', 'Way home note', 'Saved views folder']; ok('one long page, a heading for each section', J(await names()) === J(all), await names());
-    await shot('long'); }
+    await page.locator('.setting-item button', { hasText: /^Suggest rows$/ }).click(); await sleep(600); await page.locator('.ivm-leans').scrollIntoViewIfNeeded(); await shot('long'); }
   else {
     ok('the main page', J(await names()) === J(['Rescan', 'Your notes', ...KEYS.slice(0, 3), 'The maps', ...KEYS.slice(3), 'Finding your way', 'Way home note', 'Saved views folder']), await names());
     const click = async k => { await page.locator('.setting-item-name', { hasText: new RegExp('^' + k + '$') }).last().click(); await sleep(600); }, back = async () => { await page.keyboard.press('Escape'); await sleep(600); };
     for (const k of KEYS) { await click(k); ok(`${k}: its settings`, J(await names()) === J(WANT[k]), await names()); await shot(k.replace(/\W+/g, '-').toLowerCase()); if (mob) await main.evaluate(() => { app.setting.openPagePath('ideaverse-maps', []); }); else await back(); await sleep(500); ok(`${k}: and back`, (await names()).includes('Your notes'), await names()); }
     // search
     const found = q => main.evaluate(q => app.setting.searchIndex.search(q).filter(r => r.tab.id === 'ideaverse-maps').flatMap(r => r.results.map(x => [r.page && r.page.name || '', x.entry.definition.name])), q);
-    if (await main.evaluate(() => !!(app.setting.searchIndex && app.setting.searchIndex.search))) for (const [q, want] of [['markdown links', ["What's on the map", 'Markdown links']], ['way home', ['', 'Way home note']]]) { const r = await found(q); ok(`search finds "${q}"`, r.some(x => J(x) === J(want)), r); }
+    if (await main.evaluate(() => !!(app.setting.searchIndex && app.setting.searchIndex.search))) for (const [q, want] of [['Even spacing', ['Sensemakers', 'Even spacing']], ['markdown links', ["What's on the map", 'Markdown links']], ['way home', ['', 'Way home note']]]) { const r = await found(q); ok(`search finds "${q}"`, r.some(x => J(x) === J(want)), r); }
     await main.evaluate(() => { app.setting.openPagePath('ideaverse-maps', ["What's on the map"]); }); await sleep(500);
   }
   // Obsidian asks for a redraw when it thinks data.json changed outside the app: nothing did, so the field you're in stays, cursor and all
