@@ -4699,7 +4699,7 @@ let HOLOPAUSE = pref("iv-holopause", false) === true;
 const HOLOICON = "glasses";   /* the Holodeck's icon (0.9.98) */
 let raf = 0; function draw(){ if (HOLOPAUSE && typeof holoOn === "function" && holoOn()) return; if (!raf) raf = RAF(render); }
 function animateTo(t){ const k0=k, x0=tx, y0=ty, t0=performance.now(), dur=420, mid = morphId;
-  const step = now => { if (camBusy && camBusy !== mid) return; const p = Math.min(1,(now-t0)/dur), e = 1-Math.pow(1-p,3);
+  const step = now => { if (camBusy && camBusy !== mid) return; const p = Math.max(0, Math.min(1,(now-t0)/dur)), e = 1-Math.pow(1-p,3);   /* a frame can carry a time from before the glide began: below 0 the zoom turned negative and the map stuck there */
     k = k0 + (t.k-k0)*e; tx = x0 + (t.tx-x0)*e; ty = y0 + (t.ty-y0)*e; render(); if (p<1) RAF(step); };
   RAF(step); }
 let sphTw = 0, sphTurning = false;
