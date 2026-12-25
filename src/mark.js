@@ -97,10 +97,18 @@ function chipSvg(doc, uid, sh, fill) {
   return sv;
 }
 
-// the picker's contents; get() → current mark, set(m) → choose
-export function mkRender(doc, uid, pop, get, set, done) {
+// the picker's contents; get() → current mark, set(m) → choose; show = [shown?, setShown(on)] for the on/off switch
+export function mkRender(doc, uid, pop, get, set, done, show) {
   pop.replaceChildren();
   const m = get(), el = (tag, cls, txt) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
+  if (show) {   // off: no watermark on the map, and the toolbar keeps only a faint mark to reopen this
+    const l = el("label", "pmaps mkshow"), cb = el("input"); cb.type = "checkbox"; cb.checked = show[0];
+    cb.addEventListener("change", e => { e.stopPropagation(); show[1](cb.checked); });
+    l.addEventListener("click", e => e.stopPropagation());
+    l.append(cb, el("i", "sw"), el("span", "", "Show the mark"));
+    l.setAttribute("aria-description", "Off hides the watermark at the bottom of the map and fades the mark here in the toolbar");
+    pop.appendChild(l);
+  }
   const btn = (cls, desc, pressed, onClick) => { const b = el("button", cls); b.type = "button"; b.setAttribute("aria-description", desc); b.setAttribute("aria-pressed", String(pressed)); b.addEventListener("click", e => { e.stopPropagation(); onClick(); }); return b; };
   pop.appendChild(el("div", "pt", "From the Linking Your Thinking book cover"));
   const grid = el("div", "mkgrid"); pop.appendChild(grid);

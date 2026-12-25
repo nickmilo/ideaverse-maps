@@ -8071,8 +8071,11 @@ let twOn = pref("iv-twinkle", true) !== false, twWake = () => {};
     const pop = doc.createElement("div"); pop.className = "mspop mkpop"; pop.id = "mkpop"; pop.hidden = true; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-description", "Choose the mark");
     ms.appendChild(pop);
     const paint = () => root.querySelectorAll(".duo").forEach(d => d.replaceChildren(mkSvg(doc, uid, MK, d.closest(".wm") ? 11 : 12)));
-    const render = () => mkRender(doc, uid, pop, () => MK, m => { MK = m; save("iv-mark", m === MK_CLASSIC ? m : JSON.parse(JSON.stringify(m))); paint(); render(); }, () => { closePops(); b.focus(); });
-    paint();
+    // the mark can be switched off: the map loses its watermark, and the toolbar keeps a faint mark to switch it back on
+    let MKON = pref("iv-mark-on", true) !== false; const shown = () => root.classList.toggle("ivm-nomark", !MKON);
+    const render = () => mkRender(doc, uid, pop, () => MK, m => { MK = m; save("iv-mark", m === MK_CLASSIC ? m : JSON.parse(JSON.stringify(m))); paint(); render(); }, () => { closePops(); b.focus(); },
+      [MKON, on_ => { MKON = on_; save("iv-mark-on", on_); shown(); }]);
+    paint(); shown();
     POPS.push(["#mkbtn", "#mkpop", "#mkms"]);
     b.onclick = e => { e.stopPropagation(); const open = pop.hidden; closePops("#mkpop"); pop.hidden = !open; b.setAttribute("aria-expanded", String(open)); if (open) render(); };
   }
