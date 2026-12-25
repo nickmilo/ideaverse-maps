@@ -7923,7 +7923,7 @@ const loadSavedText = (txt, fromSync) => { if (dead) return;
 const savedReady = host.readSaved && host.savedFolder() ? host.readSaved().then(txt => loadSavedText(txt, false)).catch(() => {}) : Promise.resolve();
 if (host.onSavedChange) host.onSavedChange(txt => loadSavedText(txt, true));
 // every popover stays inside the map: when one opens, nudge it sideways if it would spill past either edge
-function placePop(el){ el.setCssProps({ "--popx": "0px" }); const R = root.getBoundingClientRect(), r = el.getBoundingClientRect();
+function placePop(el){ el.setCssProps({ "--popx": "0px" }); const R = root.getBoundingClientRect(), r = el.getBoundingClientRect(); el.setCssProps({ "--poph": `${Math.max(60, Math.floor(R.bottom - r.top - 8))}px` });   // the room below it, down to the map's own edge (the window can be much taller): a longer menu scrolls
   let dx = 0; if (r.right > R.right - 8) dx = R.right - 8 - r.right; if (r.left + dx < R.left + 8) dx = R.left + 8 - r.left;
   if (dx) el.setCssProps({ "--popx": `${Math.round(dx)}px` }); }
 const popObs = new MutationObserver(ms => { let st = false;
@@ -7978,7 +7978,8 @@ function whyBox(i){
     </details>`;
 }
 on(doc, "toggle", e => { if (e.target.classList && e.target.classList.contains("whybox")) save("iv-why2", e.target.open); }, true);
-const ro = new ResizeObserver(() => { if (dead) return; const first = W === 0; resize(); if (first && W) fit(false); placePlaybar(); placeAnitab(); fitFocus(); }); ro.observe(cv);
+const placePops = () => root.querySelectorAll(".mspop:not([hidden])").forEach(placePop);   // the open ones, when the room around them changes
+const ro = new ResizeObserver(() => { if (dead) return; const first = W === 0; resize(); if (first && W) fit(false); placePlaybar(); placeAnitab(); fitFocus(); placePops(); }); ro.observe(cv);
 if (doc.fonts) doc.fonts.ready.then(() => { if (!dead) { readCss(); draw(); } });
 
 // the whole top bar (title, maps, filters, options) can tuck away; a small tab brings it back
@@ -8825,7 +8826,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
       c.classList.add("vfoldb"); c.dataset.v = b.dataset.v; micon(c, MICON[b.dataset.v]); vfold.before(c);
       c.onclick = e => { e.stopPropagation(); closePops(); driftStop(); if (b.dataset.v === "stars") { sfLaunch(); syncTB(); return; } if (tabV(view) !== b.dataset.v) setView(b.dataset.v); syncTB(); }; } };
   // refit only when the toolbar's width or the map changes: refitting on every redraw let a borderline width flip back and forth
-  let fitRaf = 0, fitKey = "", fitT2 = 0, fitRe = false; const fitSoon = () => { const k_ = root.querySelector("header").clientWidth + "|" + view + "|" + (sel >= 0 ? 1 : 0);  if (k_ === fitKey || fitRaf) return; fitKey = k_; fitRaf = RAF(() => { fitRaf = 0; const was = [...FOLD_T].join(); fitTabs(); if ([...FOLD_T].join() !== was) syncTB();
+  let fitRaf = 0, fitKey = "", fitT2 = 0, fitRe = false; const fitSoon = () => { const k_ = root.querySelector("header").clientWidth + "|" + view + "|" + (sel >= 0 ? 1 : 0);  if (k_ === fitKey || fitRaf) return; fitKey = k_; fitRaf = RAF(() => { fitRaf = 0; const was = [...FOLD_T].join(); fitTabs(); placePops(); if ([...FOLD_T].join() !== was) syncTB();
     // a fit made mid-change (a panel opening, a font loading) can drop the map names for good: check once more when things settle
     if (fitRe) fitRe = false; else if (root.dataset.findmini === "1") { win.clearTimeout(fitT2); fitT2 = win.setTimeout(() => { if (!dead) { fitKey = ""; fitRe = true; fitSoon(); } }, 700); } }); };
   { const ro_ = new ResizeObserver(() => { if (!dead) fitSoon(); }); ro_.observe(root.querySelector("header")); }
@@ -8930,7 +8931,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
     const STW = doc.createElement("div"); STW.className = "ms mapsetms"; const ST = STW.createEl("button", { cls: "tbb tbi mapset", attr: { id: "mapsetbtn", type: "button", "aria-haspopup": "true", "aria-expanded": "false" } });
     setIcon(ST, "settings"); SM.insertBefore(STW, MB.nextSibling); STW.appendChild(mo);
     POPS.push(["#mapsetbtn", "#mapopts", ".mapsetms"]);
-    const openSet = () => { closePops("#mapopts"); if (typeof closeColl === "function") closeColl(); if (!fillMO()) return; mo.setAttribute("aria-description", VN() + " settings"); mo.hidden = false; ST.setAttribute("aria-expanded", "true"); if (!moL.hidden && $("#laygrp").getBoundingClientRect().height < 4) moL.hidden = true; };
+    const openSet = () => { closePops("#mapopts"); if (typeof closeColl === "function") closeColl(); if (!fillMO()) return; mo.setAttribute("aria-description", VN() + " settings"); mo.hidden = false; mo.scrollTop = 0; ST.setAttribute("aria-expanded", "true"); if (!moL.hidden && $("#laygrp").getBoundingClientRect().height < 4) moL.hidden = true; };
     ST.onclick = e => { e.stopPropagation(); if (!mo.hidden) closePops(); else openSet(); };
     { const s0 = syncTB; syncTB = () => { s0(); const t_ = VN() + " settings"; ST.title = t_; ST.setAttribute("aria-label", t_); STW.hidden = !(variants() || hasLay() || emoGen() || view === "compass" || view === "arena" || view === "kandinsky" || view === "cockpit" || view === "mosaic" || view === "treemap"); }; }   // Compass's Relevance and the folder colors live in the gear too
     MB.onclick = e => { e.stopPropagation(); if (!MP.hidden) closePops(); else openMaps(); };

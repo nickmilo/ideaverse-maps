@@ -153,7 +153,7 @@
 .ivm .fsubs label{font-size:12px;padding:3px 6px}
 .ivm .fsubsp{width:22px;flex:none}
 .ivm .fsrow label{min-width:0}
-.ivm #foldpop{max-height:calc(100vh - 140px);width:min(340px,calc(100vw - 32px))}
+.ivm #foldpop{max-height:min(calc(100vh - 140px),var(--poph,100vh));width:min(340px,calc(100vw - 32px))}
 .ivm #foldpop #foldlist{flex:1 1 auto;min-height:0;overflow-y:auto}
 .ivm .fonly{border:0;background:none;color:var(--accent);font:500 10px var(--mono);padding:0 4px;cursor:pointer;opacity:0}
 .ivm .fsubs label:hover .fonly{opacity:1}
@@ -218,7 +218,7 @@
 .ivm #vseg .vburied{display:none}
 .ivm[data-view="arc"] #vseg .vburied{display:inline-block}
 .ivm[data-view="arc"] #vseg .vmore{display:none}
-.ivm #vmorepop{left:auto;right:0;min-width:240px;max-height:min(640px,80vh);overflow-y:auto}
+.ivm #vmorepop{left:auto;right:0;min-width:240px;max-height:min(640px,80vh,var(--poph,100vh));overflow-y:auto}
 .ivm #vmorepop > *{flex-shrink:0}
 .ivm #vmorepop .chip{width:100%;text-align:left}
 .ivm #vmorepop .mexp summary{cursor:pointer;font:500 11px var(--mono);letter-spacing:.06em;color:var(--muted);padding:4px 6px;list-style:none}
@@ -275,7 +275,7 @@
 .ivm .mspop .srow input[type="radio"]{width:15px;height:15px;min-width:15px;padding:0}
 .ivm #collbtn{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ivm #collbtn.on{color:var(--ink);border-color:var(--accent);background:var(--accent-soft)}
-.ivm .mspop{position:absolute;top:calc(100% + 6px);left:0;z-index:30;width:min(300px,calc(100vw - 32px));max-height:min(420px,70vh);display:flex;flex-direction:column;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 10px 28px rgba(0,0,0,.18)}
+.ivm .mspop{position:absolute;top:calc(100% + 6px);left:0;z-index:30;width:min(300px,calc(100vw - 32px));max-height:min(420px,70vh,var(--poph,100vh));display:flex;flex-direction:column;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 10px 28px rgba(0,0,0,.18)}
 .ivm .msh{display:flex;gap:6px;align-items:center}
 .ivm .msh input{flex:1;min-width:0;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel)}
 .ivm .msh .seg button{padding:4px 9px;font-size:11px}
@@ -637,7 +637,10 @@ body.is-phone .ivm.kb header .results{max-height:min(320px, 45vh);overflow-y:aut
 .ivm header.tb2 .fsec #themeseg{order:0}
 .ivm header.tb2 .tbpop .pn,.ivm header.tb2 .mapopts .pn{font-size:12px;color:var(--muted);margin:4px 2px 0}
 /* the current map's menu: its variants, then its own options */
-.ivm header.tb2 .mapopts{width:300px;overflow:visible;max-height:none}
+.ivm header.tb2 .mapopts{width:300px;max-height:var(--poph,70vh);overflow:auto;overscroll-behavior:contain}   /* longer than the room below it (the Ship's), it scrolls; --poph comes from placePop */
+.ivm header.tb2 .mapopts > *{flex-shrink:0}
+.ivm .mkpop,.ivm #arrpop,.ivm #themepop{overflow-y:auto;overscroll-behavior:contain}
+.ivm :is(.mkpop,#arrpop,#themepop) > *{flex-shrink:0}
 .ivm header.tb2 .mapopts .mosec{position:static;display:flex;flex-direction:column;gap:4px;border:0;padding:0;box-shadow:none;background:none;width:auto;max-height:none;translate:none}
 .ivm header.tb2 .mapopts .mosec[hidden]{display:none}
 .ivm header.tb2 .mapopts .mosec > .pt{display:none}
@@ -811,7 +814,7 @@ body.is-phone .ivm .wm-name{display:none}
 /* Tree's own key in the legend: one row each */
 .ivm .legend .lgtree{flex-direction:column;align-items:stretch;gap:2px;margin-top:4px}
 /* Filter: Folders and Collections side by side, their lists open */
-.ivm header.tb2 #filtpop{width:min(600px,calc(100cqw - 24px));max-width:none;max-height:min(720px,calc(100vh - 130px));overflow-y:auto}
+.ivm header.tb2 #filtpop{width:min(600px,calc(100cqw - 24px));max-width:none;max-height:min(720px,calc(100vh - 130px),var(--poph,100vh));overflow-y:auto}
 .ivm header.tb2 #filtpop > *{flex:none}
 .ivm .fcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;border-top:1px solid var(--line);padding-top:8px}
 .ivm .fcols .fcol{display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -924,7 +927,7 @@ body.is-phone .ivm .wm-name{display:none}
 .ivm .tmtagctl .pmaps input:checked + .sw{background:var(--accent)}
 .ivm .tmtagctl .pmaps input:checked + .sw::after{left:13px;background:var(--bg)}
 /* Capture: the popover, the recording dot, and the card after a capture */
-.ivm .cappop{width:280px;gap:8px;max-height:calc(100vh - 130px);overflow-y:auto}
+.ivm .cappop{width:280px;gap:8px;max-height:min(calc(100vh - 130px),var(--poph,100vh));overflow-y:auto}
 .ivm .cappop .caprow{display:flex;gap:8px}
 .ivm .cappop .caprow .chip{flex:1;justify-content:center}
 .ivm .cappop .capopt{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -1070,7 +1073,7 @@ body.is-phone .ivm .wm-name{display:none}
 .ivm #vmorepop .mexp summary{display:flex;align-items:center;gap:6px}
 .ivm #vmorepop .mexp summary .mic{width:14px;height:14px}
 .ivm #vmorepop .mexp summary .mic svg{width:14px;height:14px}
-.ivm.ivm #vmorepop #mapopts.moin{position:static;width:auto;max-width:none;margin:2px 0 6px 20px;padding:4px 8px 6px 10px;border:0;border-left:2px solid var(--line);border-radius:0;box-shadow:none;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.ivm.ivm #vmorepop #mapopts.moin{position:static;max-height:none;overflow:visible;width:auto;max-width:none;margin:2px 0 6px 20px;padding:4px 8px 6px 10px;border:0;border-left:2px solid var(--line);border-radius:0;box-shadow:none;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 .ivm.ivm #vmorepop .chip{justify-content:flex-start;text-align:left}
 .ivm.ivm header.tb2 #vsegms{flex:none}
 .ivm header.tb2 #vmore .vmn{max-width:150px;overflow:hidden;text-overflow:ellipsis}
@@ -1532,7 +1535,7 @@ body:not(.is-mobile) .ivm main.has-drawer .zoom{right:calc(min(var(--pw,420px),1
 .ivm .lcborn { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); margin: 4px 0; }
 .ivm .lcborn input { width: 76px; }
 /* Display menu (0.8.174, Nick: items ran off the bottom of the box): taller, and it scrolls inside its own border */
-.ivm.ivm header #disppop{max-height:min(760px,calc(100vh - 130px));overflow-y:auto;overscroll-behavior:contain}
+.ivm.ivm header #disppop{max-height:min(760px,calc(100vh - 130px),var(--poph,100vh));overflow-y:auto;overscroll-behavior:contain}
 .ivm.ivm header #disppop > *{flex-shrink:0}
 /* the sub-switches under HUD links and Contrails were plain checkboxes: same small switch as Edit mode's (0.8.174) */
 .ivm .dlist .ctrrk{display:flex;align-items:center;gap:8px;font:500 12px var(--font-interface,inherit);color:var(--muted);cursor:pointer;position:relative}
