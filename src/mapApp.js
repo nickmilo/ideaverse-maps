@@ -7170,7 +7170,9 @@ function closeTarget0(xs, ys, i){ if (view === "stars") return starFocusTarget(x
   const kk = Math.max(.08, Math.min(8, R/d)); return { k: kk, tx: vw/2 - xs[i]*kk, ty: H/2 - ys[i]*kk }; }
 function setFZ(c){ FZC = c; save("iv-fzclose", c); syncFZ(); if (GRV()) GPH.touched = true;   /* the graphs' "view follows" would undo the zoom (0.8.308) */ if (focus >= 0) { setFocus(focus, true); return; }
   if (!fzOn()) return; if (c && sel >= 0 && vis[sel] && VV(sel)) animateTo(closeTarget(X, Y, sel)); else if (!c) animateTo(fitTarget()); }
-function syncFZ(){ const b = root.querySelector("#fzbtn"); if (!b) return; const h = !fzOn(); if (b.hidden !== h) { b.hidden = h; if (!h) draw(); } b.setAttribute("aria-pressed", String(FZC)); b.setAttribute("aria-description", FZC ? "Zoom: Close-Up (Z for Normal)" : "Zoom: Normal (Z for Close-Up on the note you're on)"); }
+function syncFZ(){ const b = root.querySelector("#fzbtn"); if (!b) return; const h = !fzOn(); if (b.hidden !== h) { b.hidden = h; if (!h) draw(); } b.setAttribute("aria-pressed", String(FZC));
+  /* a label, not a description, so the hover tip shows it like the other zoom buttons' (the tip moves it to data-tip, so compare there) */
+  const l = FZC ? "Close-Up zoom is on: click for Normal (Z)" : "Close-Up zoom: frame the picked note and its links (Z)"; if (b.dataset.tip !== l && b.getAttribute("aria-label") !== l) b.setAttribute("aria-label", l); }
 function starFocusTarget(xs, ys, i){ const vw = W - sideW(), cx = vw/2, cy = H/2, R = .44*Math.min(vw, H); let d = 0;
   const b = BOD[i] >= 0 ? BODIES[BOD[i]] : null, h = b && b.core != null ? b.core : -1;
   if (h >= 0 && h !== i) d = Math.hypot(xs[h] - xs[i], ys[h] - ys[i]);
