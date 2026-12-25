@@ -209,11 +209,11 @@ A note's score counts the links coming in, the links going out, links that go bo
 
 The first time it runs, the plugin looks for home notes named Home, Home Base or Home Pro, and for folders named Maps. In **Settings → Maps of the Ideaverse**, you can also leave folders out, mark an archive folder to show as its own layer, keep a folder hidden until you pick it, and choose how many notes reach Level 5.
 
-Notes are dated by their `created` property. Capitalization doesn't matter, and similar names like `createdAt`, `date created` and `date` work too. You can add your own property names or reorder them in Settings → Date property, and the first one a note has wins. If a note has no date property, its date comes from a date in the file name, or else from when the file was made. A month or year on its own, like `2024-05` or `2024`, counts as the first day of that month or year. If your file dates come from git or a sync service, turn off Dates from files and use your own property instead.
+Notes are dated by their `created` property. Capitalization doesn't matter, and similar names like `createdAt`, `date created` and `date` work too. You can add your own property names or reorder them in Settings → What's on the map → Date property, and the first one a note has wins. If a note has no date property, its date comes from a date in the file name, or else from when the file was made. A month or year on its own, like `2024-05` or `2024`, counts as the first day of that month or year. If your file dates come from git or a sync service, turn off Dates from files and use your own property instead.
 
 If your vault uses different property names, such as `collection` instead of `collections` or `parent` instead of `up`, you can set them in Settings → Property names. Up, Related, Collections and Rank each accept a list of names separated by commas.
 
-The map reads `[[wikilinks]]`. If your vault also has markdown links to notes, like `[text](folder/Note.md)`, turn on Settings → Markdown links.
+The map reads `[[wikilinks]]`. If your vault also has markdown links to notes, like `[text](folder/Note.md)`, turn on Settings → What's on the map → Markdown links.
 
 ## Privacy
 

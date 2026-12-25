@@ -78,15 +78,20 @@ export default class IdeaverseMapsPlugin extends Plugin {
   onunload() { this.gone = true; this.lastSave(); activeDocument.body.removeClass("iv-cover"); }
 
   /** Unloading: what's waiting to be saved goes out now (never over a file that couldn't be read), and no timer or late read saves after that. */
-  lastSave() { window.clearTimeout(this.saveTimer); window.clearTimeout(this.retryTimer); if (this.reading || this.unread || !((this.unsaved && this.unsaved.size) || this.settingsHeld)) return;
-    this.unsaved = new Set(); this.settingsHeld = false; void this.saveData(this.data); }
+  lastSave() { window.clearTimeout(this.saveTimer); window.clearTimeout(this.retryTimer); if (this.reading || this.unread || !((this.unsaved && this.unsaved.size) || this.unsavedSettings)) return;
+    this.unsaved = new Set(); this.unsavedSettings = null; void this.saveData(this.data); }
 
   /** Settings, with defaults detected from the vault the first time. */
   get settings() {
     if (!this.data.settings) this.data.settings = Object.assign({}, DEFAULTS, detectDefaults(this.app));
     return this.data.settings;
   }
-  async saveSettings() { if (this.gone) return; if (this.merging || this.unread) { this.settingsHeld = true; this.queueSave(); return; } this.settingsHeld = false; await this.saveData(this.data); }   // during a Sync read: saved after it, and these settings win
+  /** Save now, naming the settings you just changed. During a Sync read the save waits for it: those settings win, and the rest come from the file. */
+  async saveSettings(...keys) {
+    if (this.gone) return;
+    if (this.merging || this.unread) { for (const k of keys) (this.unsavedSettings ||= new Set()).add(k); this.queueSave(); return; }
+    this.unsavedSettings = null; await this.saveData(this.data);
+  }
 
   /** Sync (or anything outside Obsidian) changed data.json (Obsidian 1.5.7+). Without this the plugin kept the copy it loaded at startup
       and wrote all of it back on the next map tweak, so a device that opened first put its old settings and choices on every other device.
@@ -101,7 +106,7 @@ export default class IdeaverseMapsPlugin extends Plugin {
     finally { this.merging--; }
     if (read !== this.readGen || this.gone) return;   // a newer change came in while this one was read: that read merges
     this.reading = false;
-    if (!saved) { this.unread = true; window.clearTimeout(this.saveTimer);   // still unreadable: what changed here waits, and never goes over a file not yet read. It's read again before the next save, and every half a minute
+    if (!saved) { this.unread = true; window.clearTimeout(this.saveTimer); if (this.settingTab) this.settingTab.keep.cancel();   // still unreadable: what changed here waits, and never goes over a file not yet read. It's read again before the next save, and every half a minute
       const there = await this.app.vault.adapter.exists(normalizePath(`${this.manifest.dir}/data.json`)).catch(() => true); if (read !== this.readGen || this.gone) return;   // can't tell: it may well be there
       this.unread = there;
       if (this.unread) this.retryTimer = window.setTimeout(() => void this.onExternalSettingsChange(), 30000); else this.queueSave();   // gone altogether: written anew
@@ -110,18 +115,18 @@ export default class IdeaverseMapsPlugin extends Plugin {
     const before = JSON.stringify(this.data);
     const state = Object.assign({}, saved.state || {});
     for (const k of this.unsaved || []) { if (this.data.state[k] === undefined) delete state[k]; else state[k] = this.data.state[k]; }   // the pending save writes these
-    const newSettings = !this.settingsHeld && saved.settings && JSON.stringify(saved.settings) !== JSON.stringify(this.data.settings);
+    for (const k of this.unsavedSettings || []) if (saved.settings) saved.settings[k] = this.data.settings[k];   // so does a setting you just changed, or are still typing
+    const newSettings = saved.settings && JSON.stringify(saved.settings) !== JSON.stringify(this.data.settings);
     if (newSettings) { const s = this.data.settings;
       if (s) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, saved.settings); }   // in place: an open settings tab holds this object
       else this.data.settings = saved.settings; }
     this.data.state = state;
-    if ((this.unsaved && this.unsaved.size) || this.settingsHeld) this.queueSave();
+    if ((this.unsaved && this.unsaved.size) || this.unsavedSettings) this.queueSave();
     if (JSON.stringify(this.data) === before) return;
     setCover(state["iv-cover"] === true);
     if (newSettings) {
-      const tab = this.settingTab;
-      if (tab && tab.containerEl.isConnected) tab.display();
       this.graph = null; this.dirty = false; this.changed = new Set(); this.scanGen = (this.scanGen || 0) + 1;   // a scan already running starts over
+      if (this.settingTab) this.settingTab.redraw();
     }
     const open = () => [...(newSettings && this.basesViews) || [], ...this.app.workspace.getLeavesOfType(VIEW_TYPE).map(l => l.view).filter(v => v instanceof MapView)];
     const maps = open().filter(v => v.map || !v.loadingMap);   // one still mounting gets the new graph from its scan; one with nothing to show may have something now
@@ -144,7 +149,7 @@ export default class IdeaverseMapsPlugin extends Plugin {
   queueSave() {
     if (this.gone) return;   // unloaded
     window.clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => { if (this.gone) return; if (this.merging) { this.queueSave(); return; } if (this.unread) { void this.onExternalSettingsChange(); return; } this.unsaved = new Set(); this.settingsHeld = false; void this.saveData(this.data); }, 800);
+    this.saveTimer = window.setTimeout(() => { if (this.gone) return; if (this.merging) { this.queueSave(); return; } if (this.unread) { void this.onExternalSettingsChange(); return; } this.unsaved = new Set(); this.unsavedSettings = null; void this.saveData(this.data); }, 800);
   }
 
   /** A note changed since the last scan. The map offers a rescan once 5 or more have (one edit alone isn't worth a prompt). */

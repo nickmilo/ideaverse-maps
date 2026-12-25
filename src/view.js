@@ -20,7 +20,7 @@ export class FolderPicker extends FuzzySuggestModal {
     this.setInstructions([{ command: "↵", purpose: "choose" }, { command: "esc", purpose: "cancel" }]);
   }
   onOpen() { super.onOpen(); if (this.noNote) return;
-    const note = createDiv({ cls: "ivm-pick-note", text: "You can change this later in Settings → Maps of the Ideaverse → Saved views and tours." });
+    const note = createDiv({ cls: "ivm-pick-note", text: "You can change this later in Settings → Maps of the Ideaverse → Saved views folder." });
     const box = this.inputEl.closest(".prompt-input-container") || this.inputEl.parentElement; box.after(note); }
   getItems() { return this.app.vault.getAllLoadedFiles().filter(f => f instanceof TFolder); }
   getItemText(f) { return f.create ? `+ New folder: ${f.create}` : f.isRoot() ? "/ (vault root)" : f.path; }
@@ -228,7 +228,7 @@ export async function mountInto(owner, el, opts) {
     pickSavedFolder: async () => {
       const dir = await new Promise(res => new FolderPicker(app, res).open());
       if (!dir) return null;
-      plugin.settings.viewsFolder = dir; await plugin.saveSettings(); return dir; },
+      plugin.settings.viewsFolder = dir; await plugin.saveSettings("viewsFolder"); return dir; },
     readSaved: async () => { const f = app.vault.getAbstractFileByPath(savedPath()); return f instanceof TFile ? await app.vault.read(f) : null; },
     writeSaved: async text => { if (opts.embed) return null;   // a map embedded in a note reads the views file, never writes it
       const path = savedPath(); if (!path) return null;
