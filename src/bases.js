@@ -4,7 +4,7 @@ import { mountInto, openBeside } from "./view.js";
 /* Maps of the Ideaverse as a Bases view: the map, showing only the notes the base's query returns.
    Levels and scores still come from the whole vault, so a hub stays a hub inside a project. Needs Obsidian 1.10+. */
 export const BASES_VIEW = "ideaverse-map";
-const SHARED = new Set(["iv-packs1", "iv-tcol", "iv-pcol", "iv-acol", "iv-anim", "iv-legend", "iv-hcol", "iv-views", "iv-tours", "iv-subsoff", "iv-emofold"]);
+const SHARED = new Set(["iv-packs1", "iv-tcol", "iv-pcol", "iv-acol", "iv-anim", "iv-legend", "iv-hcol", "iv-subsoff"]);
 
 const makeView = BasesView => class MapBasesView extends BasesView {
   constructor(controller, containerEl, plugin) {
@@ -12,7 +12,7 @@ const makeView = BasesView => class MapBasesView extends BasesView {
     this.type = BASES_VIEW;
     this.plugin = plugin;
     this.hostEl = containerEl.createDiv({ cls: "ivm-bases", attr: { "data-ivmv": plugin.manifest.version } });   // which version drew it, so an update can redraw older ones
-    this.map = null; this.noteLeaf = null; this.mounting = null; this.paths = null;
+    this.map = null; this.loadingMap = true; this.noteLeaf = null; this.mounting = null; this.paths = null;
   }
   onload() { this.mounting = this.mount(); }
   onunload() { if (this.map) { this.map.destroy(); this.map = null; } this.hostEl.empty(); }
@@ -21,6 +21,7 @@ const makeView = BasesView => class MapBasesView extends BasesView {
   baseStore() {
     const KEY = "maps-of-the-ideaverse", main = this.plugin.store;
     this.own = {}; let loaded = false;
+    this.flushOwn = () => { this.saveTimer = null; load(); try { this.config.set(KEY, JSON.parse(JSON.stringify(this.own))); } catch (e) { console.warn("Maps of the Ideaverse: couldn't save this base's map settings", e); } };
     const load = () => { if (loaded || !this.config) return; loaded = true;   // the config can arrive after the view is created
       try { const v = this.config.get(KEY); if (v && typeof v === "object") this.own = Object.assign({}, v, this.own); } catch { /* keep what we have */ } };
     return {
@@ -30,18 +31,20 @@ const makeView = BasesView => class MapBasesView extends BasesView {
         if (JSON.stringify(value) === JSON.stringify(Object.prototype.hasOwnProperty.call(this.own, key) ? this.own[key] : main.get(key))) return;
         if (value === undefined) delete this.own[key]; else this.own[key] = value;
         window.clearTimeout(this.saveTimer);
-        this.saveTimer = window.setTimeout(() => { load(); try { this.config.set(KEY, JSON.parse(JSON.stringify(this.own))); } catch (e) { console.warn("Maps of the Ideaverse: couldn't save this base's map settings", e); } }, 1000);
+        this.saveTimer = window.setTimeout(this.flushOwn, 1000);
       },
     };
   }
   async mount() {
-    this.map = await mountInto(this, this.hostEl, {
-      store: this.baseStore(),
+    const store = this.baseStore(); store.get("iv-vgroups"); if (Array.isArray(this.own["iv-vgroups"])) this.plugin.saved.adopt(this.own["iv-vgroups"]);   // an older version kept a base's groups in the base
+    this.loadingMap = true;
+    try { this.map = await mountInto(this, this.hostEl, {
+      store,
       isActive: () => this.hostEl.isConnected && this.hostEl.contains(document.activeElement || null),
       openNote: (p, t, b) => { let own = null; this.app.workspace.iterateAllLeaves(l => { if (!own && l.view && l.view.containerEl && l.view.containerEl.contains(this.hostEl)) own = l; });   // the tab the base is in (a .base file, or a note that embeds one)
         this.noteLeaf = openBeside(this.app, own, this.noteLeaf, p, t, b); },
-    });
-    if (this.map) { this.map.setBaseInfo && this.map.setBaseInfo(this.baseInfo()); this.map.setScope(this.paths || this.currentPaths()); }
+    }); } finally { this.loadingMap = false; }
+    if (this.map) { this.map.setBaseInfo && this.map.setBaseInfo(this.baseInfo()); this.map.setScope(this.paths || this.currentPaths()); if (this.kept) this.map.recording(this.kept); }
   }
   /** The base's own Sort and Group, so maps like Posters can follow them. */
   baseInfo() {
@@ -58,7 +61,10 @@ const makeView = BasesView => class MapBasesView extends BasesView {
   currentPaths() { const d = this.data, rows = d && Array.isArray(d.data) ? d.data : []; return rows.map(e => e && e.file && e.file.path).filter(Boolean); }
   onDataUpdated() { this.paths = this.currentPaths(); if (this.map) { this.map.setBaseInfo && this.map.setBaseInfo(this.baseInfo()); this.map.setScope(this.paths); } }
   /** Called by the plugin after a rescan. */
-  async reload() { if (this.map) { this.map.destroy(); this.map = null; } await this.mount(); }
+  async reload() { this.unmount(); await this.mount(); }
+  unmount() { if (this.saveTimer) { window.clearTimeout(this.saveTimer); this.flushOwn(); }   // a pending choice is saved before the remount starts this base's settings afresh
+    if (this.map) { this.kept = this.map.recording(); this.map.destroy(); this.map = null; }   // kept: a tour being recorded, for the map that comes next
+    this.hostEl.empty(); }
   showStale(c) { const b = this.staleBtn; if (!b) return; b.hidden = false; const t = `${c || "Some"} notes changed · rescan`; b.setAttribute("aria-label", t); b.title = t; const n = b.querySelector(".tbadge"); if (n) n.setText(String(c || "")); }
 };
 
