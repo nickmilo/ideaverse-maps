@@ -4688,10 +4688,11 @@ function leftCol(){ if (isPhone()) return 0; if (EDLW) return EDLW; const c = cv
   for (const el of [$("#legend"), $("#animdock")]) { if (!el || el.hidden || el.classList.contains("collapsed")) continue; const b = el.getBoundingClientRect(); if (b.width > 0) r = Math.max(r, b.right - c.left + 12); }
   return Math.min(r, 400); }
 function fitTarget0(){ const pad = 56;
-  if (globeOn()) { const lc = leftCol(), vw = W - sideW() - lc; return {k: .44*Math.min(vw, H)/(CS_R*1.08), tx: lc + vw/2, ty: H/2}; }
-  if (expOn()) { const lc = leftCol(), vw = W - sideW() - lc - ((view === "compass" || view === "arena") && EDS && !EDS.right.el.hidden ? W - sideW() - edRect("right").x : 0), b = expBox, bw = b.x1 - b.x0, bh = b.y1 - b.y0, kk = Math.min((vw - pad)/bw, (H - pad)/bh);   // beside the bars' column
-    return {k: kk, tx: lc + vw/2 - (b.x0 + bw/2)*kk, ty: H/2 - (b.y0 + bh/2)*kk}; }
-  if (csphOn()) { const vw = W - (isPhone() ? 0 : sideW()); return {k: .4*Math.min(vw, H)/(CS_R*1.08), tx: vw/2, ty: H/2}; }
+  if (globeOn()) { const lc = leftCol(), [vw, mx] = besideHud(lc, W - sideW() - lc); return {k: .44*Math.min(vw, H)/(CS_R*1.08), tx: mx, ty: H/2}; }
+  if (expOn()) { const lc = leftCol(), own = view === "compass" || view === "arena", v0 = W - sideW() - lc - (own && EDS && !EDS.right.el.hidden ? W - sideW() - edRect("right").x : 0), [vw, mx] = own ? besideHud(lc, v0) : [v0, lc + v0/2], b = expBox, bw = b.x1 - b.x0, bh = b.y1 - b.y0, kk = Math.min((vw - pad)/bw, (H - pad)/bh);   // beside the bars' column
+    const tx_ = mx - (b.x0 + bw/2)*kk;   /* own: the note at their centre (0, 0) stays clear of the HUDs even when the notes round it are all to one side */
+    return {k: kk, tx: own ? hudMid(tx_) : tx_, ty: H/2 - (b.y0 + bh/2)*kk}; }
+  if (csphOn()) { const [vw, mx] = besideHud(0, W - (isPhone() ? 0 : sideW())); return {k: .4*Math.min(vw, H)/(CS_R*1.08), tx: mx, ty: H/2}; }
   if (domeOn()) { const vw = W - (isPhone() ? 0 : sideW()); return {k: Math.max(vw, H*1.2)/2/(DF_*Math.tan(52*Math.PI/180)), tx: vw/2, ty: H/2}; }   // about a 104° view
   if (view === "sense") { const phone = isPhone(), lc = leftCol(), tb = phone ? 58 : 16, pb = phone ? 70 : 16, vw = W - sideW() - lc;   // desktop: the bars live in a left column
     const kk = Math.min((vw - pad)/(2*SR0*1.08 + 300), (H - tb - pb - 150)/(2*SR0*1.08));   // 150 px for the archetype names above and below
@@ -4728,31 +4729,42 @@ function sphFace(i){   // a globe turns the note to face you instead of zooming 
   sphTurning = true; RAF(step); }
 // a click on a flat map: the note drifts a little of the way toward the middle (no zoom), once the note panel has made its room
 // the free stretch of the map, left to right: clear of the primary note, the support note and the note panel (0.8.79)
-let FLYT = 0;
-function freeLR(){ let L = 0, R = W - (isPhone() ? 0 : sideW()); if (isPhone()) return [L, R];
+let FLYT = 0, FLYD = 0;   /* FLYD: a globe or dome just started turning to a note */
+/* the open Recents and Links HUDs cover the right of the map too, so a picked note is centered clear of them. Worked out from what's switched on, not from what's drawn:
+   the camera moves as you pick a note, before its Links list is built. Their place is styles.css's: 30px in from the edge (or from a side panel); 10px of air */
+function hudGap(){ try { if (isPhone() || view === "cockpit" || holoOn()) return 0; return (RECON && !host.embed && recIsOpen()) || (lkOn() && !HUDCOL) ? 30 + (RECW || 300) + 10 : 0; } catch { return 0; } }   /* the HUDs not made yet */
+const HUDMIN = 360;   /* a map that frames itself isn't squeezed narrower than this beside them: its edge runs under them instead */
+const besideHud = (lc, vw) => { if (!hudGap()) return [vw, lc + vw/2]; const [l, r] = freeLR(); return [Math.max(r - l, Math.min(vw, HUDMIN)), (l + r)/2]; };   /* such a map's width and middle */
+/* where the open Legend and Animations end, when they reach the middle row, where a picked note goes */
+function dockEdge(){ const c = cv.getBoundingClientRect(); let x = 0; for (const el of [$("#legend"), $("#animdock")]) { if (!el || el.hidden || el.classList.contains("collapsed")) continue; const b = el.getBoundingClientRect(); if (b.width && b.top - c.top < H/2 + 40 && b.bottom - c.top > H/2 - 40) x = Math.max(x, b.right - c.left + 8); } return x; }
+const hudMid = cx => { if (!hudGap()) return cx; const [l, r] = freeLR(), m = Math.min(110, (r - l)/2); return Math.max(l + m, Math.min(r - m, cx)); };   /* where a map with a middle of its own puts the note, moved only as far as the open HUDs need, with room for its name */
+function freeLR(noHud){ let L = 0, R = W - (isPhone() ? 0 : sideW()); if (isPhone()) return [L, R];
   try { if (EDS && !EDS.left.el.hidden && !EDS.left.col) L = edRect("left").x + edRect("left").w + 8; if (EDS && !EDS.right.el.hidden && !EDS.right.col) R = Math.min(R, edRect("right").x - 8); } catch (_) { /* editors not made yet */ }
+  if (!noHud && hudGap()) { const r = Math.min(R, W - sideW() - hudGap()), l = Math.max(L, dockEdge()); if (r - l >= 60) return [l, r]; if (r - L >= 60) return [L, r]; }   /* clear of the Legend and Animations too, if that leaves a gap; no gap even beside the primary note: as if the HUDs were tucked */
   if (R - L < 160) { L = 0; R = W - (isPhone() ? 0 : sideW()); } return [L, R]; }
 function nudgeTo(i){ if (domeOn() || sphOn() || globeOn() || geo3On() || csphOn() || view === "chord" || (view === "stars" && S3D)) return; const id_ = i;
   if (edOn() && edCam()) return;   /* the primary note frames the note itself (openMain) */
   win.setTimeout(() => { if (sel !== id_ || morphing) return; const phone = isPhone(), [fl, fr] = freeLR(), px_ = sx(X[i]), py_ = sy(Y[i]); if (!isFinite(px_) || !isFinite(py_)) return;
     const f = .3, dx = ((fl + fr)/2 - px_)*f, dy = (H/2 - py_)*f; if (Math.hypot(dx, dy) < 8) return; animateTo({ k, tx: tx + dx, ty: ty + dy }); }, 80); }
 function flyTo(i, noOut){   // noOut: from a click on the map, which never zooms out (it would lose where you were); it centers the note instead
+  FLYD = sphOn() || domeOn() ? performance.now() : 0;
   if (sphOn()) { sphFace(i); return; }
   if (view === "stars" && lastDown) {   // Starfield: a click on a galaxy's name glides into that galaxy and frames it
     const g = LH.find(q => q[5] != null && q[4] === i && lastDown[0] >= q[0] && lastDown[0] <= q[0] + q[2] && lastDown[1] >= q[1] && lastDown[1] <= q[1] + q[3]);
     if (g) { lastDown = null; const b = BODIES[g[5]], [bx_, by_] = bodyPos(b), phone = isPhone(), dw = phone ? 0 : sideW(), lc = leftCol(), vw = W - dw - lc, vh = phone ? H*.48 : H;
       const R = b.r*(S3D && B3[b.id] ? B3[b.id].s : 1), kk = Math.min(6, Math.max(.3, Math.min(vw, vh)*.42/Math.max(R, 20)));
       animateTo({k: kk, tx: lc + vw/2 - bx_*kk, ty: vh/2 - by_*kk}); return; } }
-  if (domeOn()) { domeYaw = DTH[i]; domePitch = Math.max(domeSphere() ? -1.45 : -.2, Math.min(1.45, DPH[i] - .08)); domeKeep(); const kk = k; morph(true, () => ({k: kk, tx: (W - (isPhone() ? 0 : sideW()))/2, ty: H/2})); return; }   // in a dome: turn to face it
-  const phone = isPhone(), [fl, fr] = freeLR(), lc = Math.max(fl, !phone && (view === "sense" || view === "stars") ? 400 : 0), vw = fr - lc, vh = phone ? H*.48 : H, pad = phone ? 36 : 70; FLYT = fl > 0 ? performance.now() : 0;   // Sensemaking keeps its bars in a left column
+  if (domeOn()) { domeYaw = DTH[i]; domePitch = Math.max(domeSphere() ? -1.45 : -.2, Math.min(1.45, DPH[i] - .08)); domeKeep(); const kk = k; morph(true, () => ({k: kk, tx: hudMid((W - (isPhone() ? 0 : sideW()))/2), ty: H/2})); return; }   // in a dome: turn to face it
+  const phone = isPhone(), [fl, fr] = freeLR(), [pn, fr0] = freeLR(true), lc0 = Math.max(fl, !phone && (view === "sense" || view === "stars") ? 400 : 0), lc = hudGap() && fr - lc0 < 160 ? fl : lc0, vw = fr - lc, zw = Math.max(vw, Math.min(HUDMIN, fr0 - lc)), vh = phone ? H*.48 : H, pad = phone ? 36 : 70;   /* zw: the width its links are zoomed to fit; in a narrow gap beside the HUDs they may run under them, rather than shrink to nothing. pn: past 0 when the primary note is open */
+  FLYT = pn > 0 ? performance.now() : 0;   // Sensemaking keeps its bars in a left column
   let x0 = X[i], x1 = X[i], y0 = Y[i], y1 = Y[i];
   for (const j of [...out[i], ...inn[i]]) { x0 = Math.min(x0, X[j]); x1 = Math.max(x1, X[j]); y0 = Math.min(y0, Y[j]); y1 = Math.max(y1, Y[j]); }
-  const kk = Math.min(4, Math.max(phone ? .1 : .3, Math.min((vw - pad*2) / Math.max(x1-x0, 1), (vh - pad*2) / Math.max(y1-y0, 1))));
+  const kk = Math.min(4, Math.max(phone ? .1 : .3, Math.min((zw - pad*2) / Math.max(x1-x0, 1), (vh - pad*2) / Math.max(y1-y0, 1))));
   if (noOut && kk < k) { animateTo({k, tx: lc + vw/2 - X[i]*k, ty: vh/2 - Y[i]*k}); return; }
-  if (edOn() && edCam() && fl > 0) {   /* with the primary note open: the note itself in the middle of the free space, zoomed so its links fit round it */
-    const hx = Math.max(X[i] - x0, x1 - X[i], 1), hy = Math.max(Y[i] - y0, y1 - Y[i], 1), k2 = Math.min(4, Math.max(.3, Math.min((vw/2 - pad) / hx, (vh/2 - pad) / hy)));
+  if (edOn() && edCam() && pn > 0) {   /* with the primary note open: the note itself in the middle of the free space, zoomed so its links fit round it */
+    const hx = Math.max(X[i] - x0, x1 - X[i], 1), hy = Math.max(Y[i] - y0, y1 - Y[i], 1), k2 = Math.min(4, Math.max(.3, Math.min((zw/2 - pad) / hx, (vh/2 - pad) / hy)));
     animateTo({k: k2, tx: lc + vw/2 - X[i]*k2, ty: vh/2 - Y[i]*k2}); return; }
-  animateTo({k:kk, tx:lc + vw/2 - (x0+x1)/2*kk, ty:vh/2 - (y0+y1)/2*kk}); }
+  animateTo({k:kk, tx: hudMid(lc + vw/2 + (X[i] - (x0+x1)/2)*kk) - X[i]*kk, ty:vh/2 - (y0+y1)/2*kk}); }   /* the note with its links; if they don't all fit, the note itself still stays clear of the HUDs */
 
 // note panel width: draggable on desktop, remembered per browser
 let panelW = Math.max(320, Math.min(1100, +pref("iv-pw", 420) || 420));
@@ -6343,10 +6355,10 @@ async function openMain(i){ if (!edOn() || i < 0 || !vis[i]) { EDS.left.close();
   if (pj != null) { const p0 = m.open(pj); void EDS.right.open(i); syncOrbs(); if (view === "compass" || view === "arena") refitSoon(); await p0; return; }   // pinned: the primary note keeps its note, the one you picked opens beside it
   histNote(N[i].path);
   syncNav();
-  const p = m.open(i);
+  const was = m.el.hidden, p = m.open(i);
   if (view === "compass" || view === "arena") refitSoon();   // they frame themselves between the editors, once any move has finished   // Compass frames itself, clear of the editors
-  else if (!edCam() || holoOn()) { /* a globe or 3D map keeps its own camera; the Holodeck's map is behind the notes */ }
-  else if (performance.now() - FLYT > 700) { const L = EDS.left.col ? 0 : edRect("left").x + edRect("left").w, R = EDS.right.el.hidden ? W - sideW() : edRect("right").x; animateTo({ k, tx: (L + R)/2 - X[i]*k, ty: H/2 - Y[i]*k }); }   /* a fly-to that just ran already framed it in the free space */   // the note in the free middle
+  else if (!edCam() || holoOn()) { if (was && !m.el.hidden && hudGap() && performance.now() - FLYD < 700) flyTo(i); /* a globe or 3D map keeps its own camera (one already turning to the note does it again, now that the primary note and the HUDs both cover it); the Holodeck's map is behind the notes */ }
+  else if (performance.now() - FLYT > 700) { const [L, R] = freeLR(); animateTo({ k, tx: (L + R)/2 - X[i]*k, ty: H/2 - Y[i]*k }); }   /* a fly-to that just ran already framed it in the free space */   // the note in the free middle
   await p; }
 // a link clicked inside a card: the map picks that note (the primary note follows); ⌘-click (or a modifier Obsidian reads as "new tab") opens it as the support note.
 // A note that isn't on the map right now (filtered out, or not mapped) opens in Obsidian as usual
@@ -7268,17 +7280,17 @@ function S3D_ON(){ return view === "stars" && S3D; }
 // Close-Up anywhere but Starfield: the note centred, zoomed so most of its linked notes (the nearest three quarters) sit just inside the view
 function closeTarget(xs, ys, i){ const f = fitTarget(), t = closeTarget0(xs, ys, i), kk = Math.max(f.k * 1.5, Math.min(f.k * 12, t.k)), vw = W - sideW();
   /* the Ideaverse with the primary note open: the note sits a little right of center, toward the free space (0.8.313) */
-  let cx = vw/2; if (IDV() && EDS && !EDS.left.el.hidden && !EDS.left.col) { const r_ = edRect("left"); cx += Math.max(0, r_.x + r_.w) * .3; }
+  let cx = vw/2; if (IDV() && EDS && !EDS.left.el.hidden && !EDS.left.col) { const r_ = edRect("left"); cx += Math.max(0, r_.x + r_.w) * .3; } cx = hudMid(cx);
   return { k: kk, tx: cx - xs[i]*kk, ty: H/2 - ys[i]*kk }; }
 function closeTarget0(xs, ys, i){ if (view === "stars") return starFocusTarget(xs, ys, i);
   const vw = W - sideW(), R = .42*Math.min(vw, H), ds = [];
   for (const j of new Set([...out[i], ...inn[i]])) if (j !== i && vis[j]) ds.push(Math.hypot(xs[j] - xs[i], ys[j] - ys[i]));
   ds.sort((a, b) => a - b); let d = ds.length ? ds[Math.min(ds.length - 1, Math.floor(ds.length * .75))] : 0; if (d < 20) d = 60;
-  const kk = Math.max(.08, Math.min(8, R/d)); return { k: kk, tx: vw/2 - xs[i]*kk, ty: H/2 - ys[i]*kk }; }
+  const kk = Math.max(.08, Math.min(8, R/d)); return { k: kk, tx: hudMid(vw/2) - xs[i]*kk, ty: H/2 - ys[i]*kk }; }
 function setFZ(c){ FZC = c; save("iv-fzclose", c); syncFZ(); if (GRV()) GPH.touched = true;   /* the graphs' "view follows" would undo the zoom (0.8.308) */ if (focus >= 0) { setFocus(focus, true); return; }
   if (!fzOn()) return; if (c && sel >= 0 && vis[sel] && VV(sel)) animateTo(closeTarget(X, Y, sel)); else if (!c) animateTo(fitTarget()); }
 function syncFZ(){ const b = root.querySelector("#fzbtn"); if (!b) return; const h = !fzOn(); if (b.hidden !== h) { b.hidden = h; if (!h) draw(); } b.setAttribute("aria-pressed", String(FZC)); b.setAttribute("aria-description", FZC ? "Zoom: Close-Up (Z for Normal)" : "Zoom: Normal (Z for Close-Up on the note you're on)"); }
-function starFocusTarget(xs, ys, i){ const vw = W - sideW(), cx = vw/2, cy = H/2, R = .44*Math.min(vw, H); let d = 0;
+function starFocusTarget(xs, ys, i){ const vw = W - sideW(), cx = hudMid(vw/2), cy = H/2, R = .44*Math.min(vw, H); let d = 0;
   const b = BOD[i] >= 0 ? BODIES[BOD[i]] : null, h = b && b.core != null ? b.core : -1;
   if (h >= 0 && h !== i) d = Math.hypot(xs[h] - xs[i], ys[h] - ys[i]);
   if (d < 30) d = b ? b.r * .8 : 160;
