@@ -11,7 +11,7 @@ const WORD = /[\p{L}\p{N}_]+/gu;
 const KEYS = /^([\p{L}_][\p{L}\p{N}_-]*):/gmu;   // property names in any language (création, Sammlung)
 
 /** Everything the scan needs from one note's text, so a note's text is read only when it changes (see adapter.cache). */
-export const EXTRACT_VERSION = 8;
+export const EXTRACT_VERSION = 9;
 function extractNote(t){
   const [fm, body0] = splitFm(t), body = body0.replace(FENCE, ""), lines = nonEmptyLines(body);
   const keys = []; KEYS.lastIndex = 0; let km; while ((km = KEYS.exec(fm))) if (!keys.includes(km[1])) keys.push(km[1]);
@@ -26,7 +26,7 @@ function extractNote(t){
   const dates = dateFields(fm);
   return { num, dates, B: links(body), PL, tags: tagsOf(fm, body), lines: lines.length, linkLines: lines.filter(l => l.includes("[[")).length, props }; }
 /** A note's tags, in the order written: the tags property first (a list, [a, b], or a, b), then #tags in the text. Without the #; case kept from first use. */
-const TAGRX = /(^|[\s(])#([\p{L}\p{N}_][\p{L}\p{N}_/-]*)/gu;
+const TAGRX = /(^|[\s(])#([\p{L}\p{N}_\p{Extended_Pictographic}][\p{L}\p{N}\p{M}_/\p{Extended_Pictographic}\u200d-]*)/gu;   // emoji count as tag characters, as in Obsidian (#🗺️MOC)
 function tagsOf(fm, body){ const out = [], seen = new Set(), add = t => { t = String(t).trim().replace(/^#/, "").replace(/^["']|["']$/g, "").replace(/\/+$/, ""); if (!t || /^\d+$/.test(t)) return; const k = t.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(t); } };
   for (const key of ["tags", "tag", "Tags", "Tag"]) { const raw = fmField(fm, key); if (!raw.trim()) continue;
     const v = raw.trim(); if (v.startsWith("[")) v.replace(/^\[|\]$/g, "").split(",").forEach(add); else if (/^\s*-/m.test(raw)) raw.split("\n").forEach(l => { const m = /^\s*-\s*(.+)$/.exec(l); if (m) add(m[1]); }); else v.split(/[,\s]+/).forEach(add); }
@@ -103,15 +103,18 @@ const links = s => { const out = []; LINK.lastIndex = 0; let m; while ((m = LINK
 const nonEmptyLines = s => s.split(/\r\n|\r|\n/).filter(l => l.trim());
 const FIRST_PERSON = /\b(I|I'm|I've|I'd|I'll|me|my|mine|myself)\b/g;
 const QUERY = /```(dataview|dataviewjs|base|query)|!\[\[[^\]]+\.base/i;
+// a property is there when it has a value, in any capitalization (Status, DUE), on its line or as a list under it
+const fmHas = (fm, key) => { const m = new RegExp("^" + esc(key) + ":([\\s\\S]*?)(?=^[^\\s-]|(?![\\s\\S]))", "mui").exec(fm);
+  return !!m && !/^(null|~|\[\s*\]|""|'')?$/i.test(m[1].trim()); };
 /** Structure clues for the Sensemaking map: [headings, list lines, checkboxes, first-person words, questions, flags].
     flags: 1 = has a status property, 2 = has a due/deadline property, 4 = runs a query (Dataview/Bases). */
 function senseFeatures(fm, rawBody, lines) {
-  const h = lines.filter(l => { const t = l.trimStart(); return t.startsWith("#") && !t.startsWith("#["); }).length;
+  const h = lines.filter(l => /^#{1,6}(\s|$)/.test(l.trimStart())).length;   // a heading needs a space after its #s; a line that starts with a #tag isn't one
   const li = lines.filter(l => /^\s*([-*+]|\d+[.)])\s/.test(l)).length;
   const cb = lines.filter(l => /^\s*[-*+]\s\[.\]/.test(l)).length;
   const text = lines.join(" ");
-  const fp = (text.match(FIRST_PERSON) || []).length, q = (text.match(/\?/g) || []).length;
-  const flags = (fmScalar(fm, "status") ? 1 : 0) | (fmScalar(fm, "due") || fmScalar(fm, "deadline") ? 2 : 0) | (QUERY.test(rawBody) ? 4 : 0);
+  const fp = (text.match(FIRST_PERSON) || []).length, q = (text.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, "").match(/\?/g) || []).length;   // a ? inside a web address isn't a question
+  const flags = (fmHas(fm, "status") ? 1 : 0) | (fmHas(fm, "due") || fmHas(fm, "deadline") ? 2 : 0) | (QUERY.test(rawBody) ? 4 : 0);
   return [h, li, cb, fp, q, flags];
 }
 const words = s => { const m = s.match(WORD); return m ? m.length : 0; };
