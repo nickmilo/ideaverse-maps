@@ -2442,6 +2442,31 @@ body.ivm-grabbing,body.ivm-grabbing *{cursor:grabbing}
 .ivm .ivm-recents.paired:not(.ivm-lkhud) .rcl.rcrec{max-height:calc(17.5px * var(--rcrows,10) + 15px)}
 /* 0.9.133, Nick: a pane's title in the theme's own text color, not gold, and no icon before it (the HUD keeps both) */
 .ivd.ivd-links .ivd-lkhd .ivd-h{color:var(--text-normal)}
+/* phones: the toolbar in two tidy rows. The second row stays one line (Find shrinks to its glass before anything wraps), so the chevron that hides the bar ends it instead of sitting alone on a third row; Arrange ends the first row */
+.ivm.ivm.ivm[data-tbwrap="1"]:not([data-tbrwrap="1"]) header.tb2 .tbr{flex-wrap:nowrap}
+.ivm.ivm.ivm[data-tbwrap="1"]:not([data-findmini="1"]) header.tb2 .tbr .search{flex:1 1 90px;min-width:90px;max-width:none}
+.ivm.ivm.ivm[data-tbwrap="1"] header.tb2 .tbr > .hcol{margin-left:auto}
+.ivm.ivm.ivm[data-tbwrap="1"] header.tb2 .tbl > #arrms{margin-left:auto}
+@container ivm (max-width:420px){   /* a small phone: the tools sit a little closer so they still make one row */
+.ivm.ivm.ivm[data-tbwrap="1"] header.tb2 .tbr{gap:0}
+.ivm.ivm.ivm[data-tbwrap="1"] header.tb2 .tbr > .tbb,.ivm.ivm.ivm[data-tbwrap="1"] header.tb2 .tbr > .ms > .tbb{padding:6px 5px}
+}
+/* popups on a narrow map: rows that ran past the popup's edge wrap instead */
+.ivm .mtwin.mtslide{flex-wrap:wrap;row-gap:6px}
+.ivm .mtwin.mtslide .fixrow{min-width:0;max-width:100%}
+.ivm .mtwin.mtslide .fixrow input.fixd{flex:0 1 118px;min-width:0}
+@container ivm (max-width:560px){
+/* a map's menu takes nearly the whole width, and its segmented rows sit a little tighter, so rows like Main · Space-Time · Book Cover · Planetarium keep to one line; only on a very narrow map do they wrap */
+.ivm.ivm header.tb2 #mapopts{max-width:calc(100cqw - 16px)}
+.ivm .mspop .seg > button,.ivm .tbpop .seg > button{padding:6px 7px;font-size:11px;white-space:nowrap}
+.ivm .mspop .seg,.ivm .tbpop .seg{max-width:100%;flex-wrap:wrap;border-radius:14px}
+.ivm .mspop .seg > button,.ivm .tbpop .seg > button{flex:1 1 auto}   /* wrapped, each line fills the width */
+.ivm .ckany .ckxgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.ivm.ivm header.tb2 #mapopts .mini{white-space:normal}
+.ivm.ivm header.tb2 #mapopts .sfmenu .chxbox{width:auto;max-width:100%}
+.ivm .ckany .ckkey{white-space:normal}
+.ivm .ckany .ckkey kbd{flex:none}
+}
 /* Book cover shapes (0.9.149): Level 5 a crisp square, Level 4 an upright triangle, as on the Linking Your Thinking cover. A triangle needs a wider box than the diamond to read the same size */
 body.iv-cover .ivm .trail .lv.l5, body.iv-cover .ivm #efflist .lv.l5, body.iv-cover .ivm #calllist .lv.l5, body.iv-cover .ivm .ivm-recents .lkorb.lv5, body.iv-cover .ivd-links .ivd-orb.lv5, body.iv-cover .ivd-mhx .ivd-orb.lv5, body.iv-cover .ivd .ivd-orb[data-l="5"], body.iv-cover .ivm .ivm-orb.lv5 .orbd{border-radius:0}
 body.iv-cover .ivm .trail .lv.l4, body.iv-cover .ivm #efflist .lv.l4, body.iv-cover .ivm #calllist .lv.l4, body.iv-cover .ivd .ivd-orb[data-l="4"], body.iv-cover .ivm .ivm-recents .lkorb.lv4, body.iv-cover .ivd-links .ivd-orb.lv4, body.iv-cover .ivd.ivd-links .ivd-orb.lv4, body.iv-cover .ivd-mhx .ivd-orb.lv4, body.iv-cover .ivm .ivm-orb.lv4 .orbd{background:none !important;border-radius:0;transform:none;width:0;height:0;margin:0 .5px;border-style:solid;border-width:0 5px 9px;border-color:transparent transparent var(--o1, var(--g4b, #3466d6));box-shadow:none}

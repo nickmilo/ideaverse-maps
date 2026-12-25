@@ -4656,7 +4656,7 @@ function syncCls(){ const m = root.querySelector("main"), hd = root.querySelecto
 function resize(){ syncCls(); const r = cv.getBoundingClientRect(); dpr = Math.min(doc.body.classList.contains("is-mobile") ? 1.5 : 2, win.devicePixelRatio||1);   /* phones and tablets draw a little lighter */ const firstSize = !(W > 0) && r.width > 0, cx = W ? (W/2 - tx)/k : null, cy = H ? (H/2 - ty)/k : null;
   // the map keeps its middle in the middle as the pane changes size (you drag the tab wider: the map stays centered); only when the note panel has just opened or closed does the picked note stay where it is
   const anc = W && sel >= 0 && performance.now() < ANCHOR_T && !domeOn() && !sphOn() && !globeOn() && !geo3On() && !csphOn() && !(view === "stars" && S3D) && X[sel] != null ? [sx(X[sel]), sy(Y[sel])] : null, ancOK = anc && anc[0] > 0 && anc[1] > 0 && anc[0] < W && anc[1] < H;
-  W = r.width; H = r.height; if (cx !== null && !morphing && r.width) { if (ancOK && anc[0] < W - 40 && anc[1] < H - 40) { tx = anc[0] - X[sel]*k; ty = anc[1] - Y[sel]*k; } else { tx = W/2 - cx*k; ty = H/2 - cy*k; } } cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); if (firstSize || !isFinite(k) || !isFinite(tx)) { const f = fitTarget(); if (isFinite(f.k) && f.k > 0) { k = f.k; tx = f.tx; ty = f.ty; } } draw(); }   // opened while hidden (a base still laying out): fit once it has a size
+  W = r.width; H = r.height; if (cx !== null && !morphing && r.width) { if (ancOK && anc[0] < W - 40 && anc[1] < H - 40) { tx = anc[0] - X[sel]*k; ty = anc[1] - Y[sel]*k; } else { tx = W/2 - cx*k; ty = H/2 - cy*k; } } const cw = Math.round(W*dpr), ch = Math.round(H*dpr), wiped = cv.width !== cw || cv.height !== ch; if (wiped) { cv.width = cw; cv.height = ch; }   /* only when it changed: setting a canvas size wipes it even to the same size */ if (firstSize || !isFinite(k) || !isFinite(tx)) { const f = fitTarget(); if (isFinite(f.k) && f.k > 0) { k = f.k; tx = f.tx; ty = f.ty; } } if (wiped) drawNow(); else draw(); }   // opened while hidden (a base still laying out): fit once it has a size
 // while "Share my ideaverse" records in a square or vertical frame, the map shrinks to fit inside the frame
 function fitTarget(){ const f = fitTarget0(); if (!CAPFIT) return f; const a = capArea(), c = capCrop(), s_ = 1.1 * Math.min(c.w, c.h) / dpr / Math.min(a.x1 - a.x0, H), cx = (a.x0 + a.x1) / 2, cy = H / 2;
   return { k: f.k * s_, tx: cx - (cx - f.tx) * s_, ty: cy - (cy - f.ty) * s_ }; }
@@ -4694,6 +4694,8 @@ let HOLOPAUSE = pref("iv-holopause", false) === true;
 /* the Holodeck's icon, picked in Display → Editors (0.9.58); rectangle goggles by default */
 const HOLOICON = "glasses";   /* the Holodeck's icon (0.9.98) */
 let raf = 0; function draw(){ if (HOLOPAUSE && typeof holoOn === "function" && holoOn()) return; if (!raf) raf = RAF(render); }
+// paint now, not next frame: a resized canvas is blank until it's drawn again, and waiting a frame showed that blank (the map blinked when the top bar tucked away)
+function drawNow(){ if (HOLOPAUSE && typeof holoOn === "function" && holoOn()) return; if (raf) { win.cancelAnimationFrame(raf); frames.delete(raf); raf = 0; } render(); }
 function animateTo(t){ const k0=k, x0=tx, y0=ty, t0=performance.now(), dur=420, mid = morphId;
   const step = now => { if (camBusy && camBusy !== mid) return; const p = Math.min(1,(now-t0)/dur), e = 1-Math.pow(1-p,3);
     k = k0 + (t.k-k0)*e; tx = x0 + (t.tx-x0)*e; ty = y0 + (t.ty-y0)*e; render(); if (p<1) RAF(step); };
@@ -7985,7 +7987,7 @@ if (doc.fonts) doc.fonts.ready.then(() => { if (!dead) { readCss(); draw(); } })
 { const hd = root.querySelector("header"), hb = hd.querySelector("h1").createEl("button", { cls: "hcol", text: "︿", attr: { "aria-label": "Hide the top bar", title: "Hide the top bar" } });
   const tab = $("#main").createEl("button", { cls: "htab", text: "﹀", attr: { "aria-label": "Show the top bar", title: "Show the top bar" } });
   const set = c => { hd.hidden = c; hd.parentElement.classList.toggle("hdrhid", !!c); tab.hidden = !c; save("iv-hcol", c); };
-  const flip = c => { const t0 = cv.getBoundingClientRect().top, l0 = cv.getBoundingClientRect().left, tx0 = tx, ty0 = ty; set(c); win.setTimeout(() => { resize(); const r = cv.getBoundingClientRect(); tx = tx0 + (l0 - r.left); ty = ty0 + (t0 - r.top); draw(); }, 30); };   // tucking the bar away or bringing it back keeps your zoom and place (the map just gains or loses the bar's height)
+  const flip = c => { const r0 = cv.getBoundingClientRect(), tx0 = tx, ty0 = ty; set(c); resize(); const r = cv.getBoundingClientRect(); tx = tx0 + (r0.left - r.left); ty = ty0 + (r0.top - r.top); drawNow(); };   // tucking the bar away or bringing it back keeps your zoom and place (the map just gains or loses the bar's height), in the same frame, so nothing blinks
   // centered chevrons (Obsidian's own icons) in place of the wide ︿ ﹀ characters
   for (const [b, ic] of [[hb, "chevron-up"], [tab, "chevron-down"]]) { b.empty(); setIcon(b, ic); const sv = b.querySelector("svg"); if (sv) { sv.setAttribute("width", "16"); sv.setAttribute("height", "16"); } }
   hb.onclick = () => flip(true); tab.onclick = () => flip(false);
@@ -8812,12 +8814,15 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
     // they move down one at a time, from the end, so the first row stays full and nothing runs off the edge (0.7.51)
     const MOV = ["#arrms", "#follownote", "#focusmode", "#viewms", "#dispms", "#holotag"].map(id => $(id)).filter(Boolean), tr = root.querySelector("header .tbr");
     if (MOV.some(el => el.parentElement !== tl)) for (const el of MOV) tl.appendChild(el);
-    root.dataset.tbone = Platform.isMobile ? "" : "1"; root.dataset.tbwrap = ""; root.dataset.findmini = ""; fold();
+    root.dataset.tbone = Platform.isMobile ? "" : "1"; root.dataset.tbwrap = ""; root.dataset.findmini = ""; root.dataset.tbrwrap = ""; fold();
     // a tight header: Find shrinks to its magnifying glass first
     if (over()) { root.dataset.findmini = "1"; fold(); }
 
     if (over()) { root.dataset.tbwrap = "1"; root.dataset.findmini = ""; fold();
-      if (tr) for (let q = MOV.length - 1; q >= 0 && over(); q--) tr.insertBefore(MOV[q], tr.firstChild); }
+      if (tr) for (let q = MOV.length - 1; q >= 0 && over(); q--) tr.insertBefore(MOV[q], tr.firstChild);
+      // the second row: one line, Find shrinking to its glass if it must (a lone chevron on a third row looked broken on phones)
+      const trOver = () => !!tr && tr.scrollWidth > tr.clientWidth + 1;
+      if (trOver()) { root.dataset.findmini = "1"; if (trOver()) root.dataset.tbrwrap = "1"; } }
     $("#vmorepop").querySelectorAll(":scope > .vfoldb").forEach(x => x.remove()); vfold.hidden = false;
     /* the top four (0.8.311): Emergence, Ideaverse, Starfield and Calendar ("the coveted 4 spot"); Sensemakers moves down to head the list below */
     const TOP4 = [...MAIN.filter(b => b.dataset.v !== "sense").map(b => [b.dataset.v, [...b.childNodes].filter(nd => !(nd instanceof Element && nd.classList.contains("ivm-sr"))).map(nd => nd.textContent).join("").replace(/\s*▾\s*$/, "").trim()]), ["lincal", "Calendar"]];
