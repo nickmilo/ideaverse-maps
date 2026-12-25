@@ -8403,12 +8403,14 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   { const mc = fcols.createDiv({ cls: "fcol mcol" }), hd = mc.createDiv({ cls: "fhd" }); hd.createSpan({ cls: "pt", text: "MOCs" }); const ac = hd.createSpan({ cls: "facts" });
     const mn = ac.createSpan({ cls: "bqn" }); const mclr = ac.createEl("button", { cls: "chip", text: "Clear", attr: { type: "button" } });
     const row = mc.createDiv({ cls: "msh" }); const mq = row.createEl("input", { type: "search", attr: { placeholder: "Filter MOCs", "aria-label": "Filter MOCs", autocomplete: "off" } });
-    const dg = row.createDiv({ cls: "seg mdeg", attr: { role: "group", "aria-label": "Steps out" } }); const dbs = [1, 2].map(v => { const b_ = dg.createEl("button", { text: v === 1 ? "1 step" : "2 steps", attr: { type: "button", title: v === 1 ? "The MOC and the notes linked to or from it" : "…and the notes linked to those" } }); b_.onclick = e => { e.stopPropagation(); MDEG = v; save("iv-mocdeg", v); syncD(); applyMS(); }; return [b_, v]; });
-    const syncD = () => { for (const [b_, v] of dbs) b_.setAttribute("aria-pressed", String(v === MDEG)); }; syncD();
+    const dg = row.createDiv({ cls: "seg mdeg", attr: { role: "group", "aria-label": "Steps out" } }); const dbs = [1, 2].map(v => { const b_ = dg.createEl("button", { text: v === 1 ? "1 step" : "2 steps", attr: { type: "button", title: v === 1 ? "The MOC and the notes linked to or from it" : "…and the notes linked to those" } }); b_.onclick = e => { e.stopPropagation(); if (b_.getAttribute("aria-disabled") === "true") return; MDEG = v; save("iv-mocdeg", v); syncD(); applyMS(); }; return [b_, v]; });
+    // the steps only mean something once a MOC is checked, so until then they're greyed out, with a line under them saying so (menus show no hover hints)
+    const dhint = mc.createDiv({ cls: "pn mdhint", text: "Check a MOC to use steps." });
+    const syncD = () => { const live = MOCSEL.some(p_ => PIDX.has(p_)); for (const [b_, v] of dbs) { b_.setAttribute("aria-pressed", String(v === MDEG)); b_.setAttribute("aria-disabled", String(!live)); } dhint.hidden = live; }; syncD();
     const ml = mc.createDiv({ cls: "mlist blist mlistf" });
     const MOCS = []; for (let i = 0; i < n; i++) if (N[i].level >= 3 && !ARCH[i]) MOCS.push(i);
     MOCS.sort((a_, b_) => N[b_].level - N[a_].level || (out[b_].length + inn[b_].length) - (out[a_].length + inn[a_].length) || N[a_].title.localeCompare(N[b_].title));
-    const render = () => { ml.empty(); const q_ = (mq.value || "").trim().toLowerCase(); const on_ = new Set(MOCSEL);
+    const render = () => { ml.empty(); syncD(); const q_ = (mq.value || "").trim().toLowerCase(); const on_ = new Set(MOCSEL);
       const rows = MOCS.filter(i => on_.has(N[i].path) || !q_ || N[i].title.toLowerCase().includes(q_)); rows.sort((a_, b_) => on_.has(N[b_].path) - on_.has(N[a_].path));
       if (!MOCS.length) { ml.createDiv({ cls: "pn", text: "No maps yet (notes at Level 3 and up)." }); return; } if (!rows.length) { ml.createDiv({ cls: "pn", text: "No match." }); return; }
       for (const i of rows.slice(0, 250)) { const l = ml.createEl("label", { cls: "bqv" }); const cb = l.createEl("input", { type: "checkbox" }); cb.checked = on_.has(N[i].path);

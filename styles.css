@@ -2429,6 +2429,9 @@ body.ivm-grabbing,body.ivm-grabbing *{cursor:grabbing}
 /* the Filter menu fits its row of list switches on one line (as far as the map allows) */
 .ivm header.tb2 #filtpop{min-width:min(var(--fhw, 0px),calc(100cqw - 24px))}
 .ivm .fheads .fhb{white-space:nowrap}
+.ivm .seg.mdeg button[aria-disabled="true"]{opacity:.4;cursor:default}
+.ivm .mcol .mdhint{margin:0 0 4px;padding:0 2px}
+.ivm .mcol .mdhint[hidden]{display:none}
 /* 0.9.129, Nick: the panes looked darker than Backlinks beside them in Soft Paper. .ivd (the Mini Deck) paints --background-secondary; a pane in Obsidian's sidebar shows whatever the theme gives its views */
 .ivd.ivd-links{background:transparent}
 /* 0.9.130, Nick: a little less gap between the Recents and Links HUDs. Recents (paired) ends 10px closer under its last row, so Links rides up with it; the two shapes still don't touch */
