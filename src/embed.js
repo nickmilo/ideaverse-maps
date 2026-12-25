@@ -12,13 +12,12 @@ import { mountInto, openBeside } from "./view.js";
    It borrows the main map's settings but never changes them: what you do in an embed stays in the embed. */
 
 const EMBED_OFF = { "iv-follow": false, "iv-editm": false, "iv-edleft": false, "iv-hudl": false };   // an embed never follows the note it sits in, and opens no editors of its own
-const SHARED = new Set(["iv-views", "iv-vgroups", "iv-tours"]);
 
 function embedStore(main) {
   const own = {};
   return {
     get: key => Object.prototype.hasOwnProperty.call(own, key) ? own[key] : Object.prototype.hasOwnProperty.call(EMBED_OFF, key) ? EMBED_OFF[key] : main.get(key),
-    set: (key, value) => { if (SHARED.has(key)) { main.set(key, value); return; } own[key] = value; },
+    set: (key, value) => { own[key] = value; },
   };
 }
 

@@ -6,6 +6,8 @@ import { registerLinkColors } from "./linkcolor.js";
 import { registerDeck } from "./deck.js";
 import { MapsSettingTab, detectDefaults } from "./settings.js";
 import { setCover } from "./spot.js";
+import { SAVED_KEYS } from "./savedviews.js";
+import { openSavedViews } from "./savedfile.js";
 import { DEFAULTS, EXTRACT_VERSION, scanVault } from "./scan.js";
 
 const isObj = o => !!o && typeof o === "object" && !Array.isArray(o), isData = d => isObj(d) && ("settings" in d || "state" in d) && [d.settings, d.state].every(x => x == null || isObj(x));   // what data.json has to look like to be used
@@ -14,6 +16,7 @@ export default class IdeaverseMapsPlugin extends Plugin {
   async onload() {
     const saved = (await this.loadData()) || {};
     this.data = { settings: saved.settings || null, state: saved.state || {} };
+    this.saved = openSavedViews(this);   // saved views, tours and folder emojis: one copy for every open map
     setCover(this.data.state["iv-cover"] === true);   // Book cover shapes, for the panes too, before any map opens (0.9.149)
     this.graph = null;          // the last scan, shared by every open map
     this.dirty = false;         // notes changed since the last scan
@@ -112,17 +115,17 @@ export default class IdeaverseMapsPlugin extends Plugin {
       if (this.unread) this.retryTimer = window.setTimeout(() => void this.onExternalSettingsChange(), 30000); else this.queueSave();   // gone altogether: written anew
       return; }
     this.unread = false;
-    const before = JSON.stringify(this.data);
-    const state = Object.assign({}, saved.state || {});
-    for (const k of this.unsaved || []) { if (this.data.state[k] === undefined) delete state[k]; else state[k] = this.data.state[k]; }   // the pending save writes these
-    for (const k of this.unsavedSettings || []) if (saved.settings) saved.settings[k] = this.data.settings[k];   // so does a setting you just changed, or are still typing
+    const before = JSON.stringify(this.data), rest = () => JSON.stringify([this.data.settings, Object.entries(this.data.state).filter(([k]) => !SAVED_KEYS.includes(k)).sort(([a], [b]) => a < b ? -1 : 1)]), restWas = rest();
+    const state = Object.assign({}, saved.state || {}), views = this.held(() => this.saved.all());
+    for (const k of this.unsaved || []) if (!SAVED_KEYS.includes(k)) { if (this.data.state[k] === undefined) delete state[k]; else state[k] = this.data.state[k]; }   // the pending save writes these
+    for (const k of this.unsavedSettings || []) if (saved.settings) saved.settings[k] = this.data.settings[k];   // so does a setting you just changed, or are still typing or dragging
     const newSettings = saved.settings && JSON.stringify(saved.settings) !== JSON.stringify(this.data.settings);
     if (newSettings) { const s = this.data.settings;
       if (s) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, saved.settings); }   // in place: an open settings tab holds this object
       else this.data.settings = saved.settings; }
-    this.data.state = state;
+    this.data.state = state; this.held(() => this.saved.synced(views));   // the saved views here and there merge
     if ((this.unsaved && this.unsaved.size) || this.unsavedSettings) this.queueSave();
-    if (JSON.stringify(this.data) === before) return;
+    if (JSON.stringify(this.data) === before || rest() === restWas) return;   // only saved views changed: the open maps have them already, and a reload would take a name you're typing with it
     setCover(state["iv-cover"] === true);
     if (newSettings) {
       this.graph = null; this.dirty = false; this.changed = new Set(); this.scanGen = (this.scanGen || 0) + 1;   // a scan already running starts over
@@ -133,6 +136,9 @@ export default class IdeaverseMapsPlugin extends Plugin {
     for (const v of maps) { v.unmount(); v.loadingMap = true; }   // all of them first: what they hold is from before this change, and must not be saved over it
     for (const v of maps) if (!this.gone && open().includes(v)) try { await v.reload(); } catch (e) { console.error("Maps of the Ideaverse: couldn't draw a map again", e); }   // not one closed meanwhile
   }
+
+  /** Run fn with settings saves held, as during a Sync read: looking up the saved views can guess their folder, and that mustn't write old settings over new ones. */
+  held(fn) { this.merging = (this.merging || 0) + 1; try { return fn(); } finally { this.merging--; } }
 
   /** The map's own remembered choices (view, theme, filters…), saved with the plugin's data. */
   get store() {
@@ -147,7 +153,7 @@ export default class IdeaverseMapsPlugin extends Plugin {
     };
   }
   queueSave() {
-    if (this.gone) return;   // unloaded
+    if (this.gone) return;   // unloaded: a views file read that ends late has nothing to save here
     window.clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => { if (this.gone) return; if (this.merging) { this.queueSave(); return; } if (this.unread) { void this.onExternalSettingsChange(); return; } this.unsaved = new Set(); this.unsavedSettings = null; void this.saveData(this.data); }, 800);
   }

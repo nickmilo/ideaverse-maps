@@ -2,6 +2,7 @@ import { PluginSettingTab, Setting, TFolder, debounce, normalizePath } from "obs
 import { DEFAULTS, dateKeys } from "./scan.js";
 import { BaseQ } from "./baseq.js";
 import { FieldSuggest, VaultNames, closeLists, notIn } from "./suggest.js";
+import { setSavedFolder } from "./savedfile.js";
 
 const list = v => String(v || "").split(/[\n,]/).map(s => s.trim()).filter(Boolean).map(s => normalizePath(s)).filter(s => s && s !== "/");
 const one = v => { const s = String(v || "").trim(), f = s ? normalizePath(s) : ""; return f === "/" ? "" : f; };   // one folder, its name kept whole (commas too)
@@ -32,7 +33,7 @@ export class MapsSettingTab extends PluginSettingTab {
 
   /** Obsidian calls this each time it thinks data.json changed outside the app, and the plugin's own quick saves can look like that. Drawing the
       tab again takes the field you're typing in away, so it's done only when redraw() says the settings really changed. */
-  update() { if (this.settingItems && this.settingItems.length && !this.stale) return; this.stale = false; closeLists(); super.update?.(); }
+  update() { if (this.settingItems && this.settingItems.length && !this.stale) return; this.stale = false; closeLists(); this.drawing = true; try { super.update?.(); } finally { this.drawing = false; } }
   redraw() { if (super.update) { this.stale = true; this.update(); } else if (this.containerEl.isConnected) this.display(); }
 
   /** Obsidian before 1.13: the same settings on one page, with a heading for each section. */
@@ -56,9 +57,9 @@ export class MapsSettingTab extends PluginSettingTab {
     const warn = (st, text) => { let el = st.descEl.querySelector(".ivm-miss"); if (!el) el = st.descEl.createDiv({ cls: "ivm-miss mod-warning" }); el.setText(text); };
     const missing = l => l.length ? `Not found in this vault: ${l.join(", ")}` : "";
     // a field that offers choices() as you type (one per entry when it holds a list split by sep), saves with set(text), and shows what check() says is wrong
-    const field = (name, desc, { area, hint, value, set, choices, sep, check, shown }) => row(name, desc, st => { const change = v => { set(v); warn(st, check(st)); };
-      st[area ? "addTextArea" : "addText"](c => { c.setPlaceholder(hint).setValue(value()).onChange(change); new FieldSuggest(this.app, c.inputEl, choices, change, sep); });
-      warn(st, check(st)); return shown && shown(st, () => warn(st, check(st))); });
+    const field = (name, desc, { area, hint, value, set, choices, sep, check, shown, whole }) => row(name, desc, st => { let last = value(), box; const change = v => { last = v; set(v); warn(st, check(st)); }, done = () => { if (!this.drawing && box.getValue() !== last) change(box.getValue()); };   // whole: saved once you leave it, press Enter or pick a match, not as you type (nor when you switch to another window, or the tab is drawn again)
+      st[area ? "addTextArea" : "addText"](c => { box = c.setPlaceholder(hint).setValue(value()); if (whole) for (const on of ["change", "blur"]) c.inputEl.addEventListener(on, () => { if (c.inputEl.ownerDocument.hasFocus()) done(); }); else c.onChange(change); new FieldSuggest(this.app, c.inputEl, choices, change, sep); });
+      warn(st, check(st)); return whole ? done : shown && shown(st, () => warn(st, check(st))); });
     const set = (key, read, then = again) => v => { S()[key] = read(v); this.changed(key); then(); }, quiet = () => {};   // quiet: read when it's needed, so nothing to do now
     const folderList = (name, desc, key) => field(name, desc, { area: true, hint: "Folder/path, one per line", value: () => (S()[key] || []).join("\n"), set: set(key, list), choices: () => has.folders(), sep: LINES,
       check: () => missing(notIn(S()[key] || [], has.folders())) });
@@ -107,7 +108,7 @@ export class MapsSettingTab extends PluginSettingTab {
         // filled in with the note it heads for now, so it's clear what goes here
         field("Way home note", "The note Display → Show the way home heads for, unless you pick another on the map. A note name (or its path). Left empty, it's your first home note.", { hint: "Home", value: () => S().wayHome || (S().homeNotes || [])[0] || "Home", set: set("wayHome", v => v.trim(), quiet), choices: () => has.notes(),
           check: () => { const w = (S().wayHome || "").replace(/\.md$/i, ""); return missing(w && notIn([w], [...has.noteNames(), ...has.files("md").map(f => f.replace(/\.md$/i, ""))]).length ? [S().wayHome] : []); } }),
-        field("Saved views folder", "The folder that keeps your saved views and tours (one JSON file, updated as you save). Left empty, the map asks before your first save. Use / for the vault root.", { hint: "Folder/path", value: () => S().viewsFolder || "", set: set("viewsFolder", v => v.trim() === "/" ? "/" : one(v), quiet), choices: () => ["/", ...has.folders()],
+        field("Saved views folder", "The folder that keeps your saved views and tours (one JSON file, updated as you save). Left empty, the map asks before your first save. Use / for the vault root. Each folder has its own views: one with no views file starts with a copy of yours, and one that has a file opens that. Pick the old folder again to go back.", { hint: "Folder/path", value: () => S().viewsFolder || "", whole: true, set: v => { const f = v.trim() === "/" ? "/" : one(v); if (f !== (S().viewsFolder || "")) void setSavedFolder(p, f); }, choices: () => ["/", ...has.folders()],
           check: () => S().viewsFolder && S().viewsFolder !== "/" && notIn([S().viewsFolder], has.folders()).length ? `Not found in this vault: ${S().viewsFolder}. Your next save makes it.` : "" }) ]) ];
   }
 

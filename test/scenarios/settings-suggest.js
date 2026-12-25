@@ -34,12 +34,13 @@ module.exports = async ({ page: main, sleep }) => {
     ['Map image', 'zpic', 'Zoo/Zpic.png', 'planetImage', 'Zoo/Zpic.png', 'Nope.png'], ["Creator's Continent image", 'zpic', 'Zoo/Zpic.png', 'creatorImage', 'Zoo/Zpic.png', 'Nope.png'],
     ['Way home note', 'quokk', 'Quokka', 'wayHome', 'Quokka', 'Nope Note'], ['Saved views folder', 'zoodeep', 'Zoo/Deep', 'viewsFolder', 'Zoo/Deep', 'Nope'], ['Home notes', 'quokk', 'Quokka', 'homeNotes', ['Quokka'], 'Nope Note'],
     ['Map folders', 'zoodeep', 'Zoo/Deep', 'mapFolders', ['Zoo/Deep'], 'Nope'] ];
+  const left = (name, l) => name === 'Saved views folder' ? l.blur() : null;   // that one is saved once you leave it
   for (const [name, typed, want, key, val, gone] of rows) { await to(name); const l = F(name); if (name === 'Column') await F('Base').fill('Zoo/Zbase.base'); await type(l, typed); const got = await items(want); if (name === 'Archive folder') await shot('one'); if (name === 'Home notes') await shot('list');
     ok(`${name}: "${typed}" offers ${want}`, got.includes(want), got.slice(0, 6)); if (!got.includes(want)) continue;
     await page.evaluate(([i, w]) => { const e = [...document.querySelectorAll(i)].find(x => x.textContent === w); if (e) e.click(); }, [I, want]); await sleep(200);
     ok(`${name}: picked`, val == null ? J(await S(key)) === J([want]) : J(await S(key)) === J(val), await S(key)); const w = await warn(l); ok(`${name}: no warning once picked`, w === '' || (name === 'Folder colors' && /Not a folder and a color/.test(w)), w);
-    if (gone) { await l.fill(gone); ok(`${name}: warns about ${gone}`, (await warn(l) || '').includes(gone), await warn(l)); if (name === 'Archive folder') await shot('warn'); }
-    await l.fill(''); ok(`${name}: empty, no warning`, (await warn(l)) === '', await warn(l)); }
+    if (gone) { await l.fill(gone); await left(name, l); ok(`${name}: warns about ${gone}`, (await warn(l) || '').includes(gone), await warn(l)); if (name === 'Archive folder') await shot('warn'); }
+    await l.fill(''); await left(name, l); ok(`${name}: empty, no warning`, (await warn(l)) === '', await warn(l)); }
   // lists: only the line the cursor is in is filled in; a new line offers nothing, so Enter there stays a new line; what's already listed isn't offered again
   await to('Leave out'); const lo = F('Leave out'); await type(lo, 'Zoo/Deep'); await page.keyboard.press('Enter'); ok('a finished line: Enter makes a new line', (await lo.inputValue()) === 'Zoo/Deep\n', await lo.inputValue());
   ok('an empty new line offers nothing', !(await items()).length, await items()); await page.keyboard.press('Enter'); await page.keyboard.type('zoode', { delay: 15 }); ok('a listed folder is not offered again', !(await items()).includes('Zoo/Deep'), await items());
