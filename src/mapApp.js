@@ -1191,7 +1191,7 @@ function setView(v){ if (v === "posters" || v === "people") v = "builder"; if (v
   root.querySelectorAll("#vseg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === tabOf())));
   root.dataset.view = view; syncTimebar(); root.dataset.dome = domeOn() || sphOn() || geo3On() ? "1" : "";
   if (yrNarrow() || (HASTAGS && TMOFF.size) || EXTS.length) { computeVis(); layoutACE(); layoutTime(); layoutProp(); updateCounts(); }
-  syncRange(); legend(); morph(!SFJUMP, () => fitTarget()); SFJUMP = false;   /* the trip back from the Starship lands at once, behind the dark, so the chart can pull back out (0.8.228) */
+  syncRange(); legend(); placeAnitab(); morph(!SFJUMP, () => fitTarget()); SFJUMP = false;   /* the trip back from the Starship lands at once, behind the dark, so the chart can pull back out (0.8.228) */
   { const bb = root.querySelector(`#vseg button[data-v="${view}"]`); if (bb && isPhone()) bb.scrollIntoView({inline:"nearest", block:"nearest"}); }
 }
 function setMode(m){
@@ -4648,6 +4648,24 @@ function readCss(){ applySfLinks(); const s = win.getComputedStyle(root);
   for (const lv of [5, 4, 3]) for (const [j, ab] of ["a", "b"].entries()) { probe.setCssProps({ "--probe": s.getPropertyValue(`--g${lv}${ab}`).trim() }); GRAD[lv][j] = win.getComputedStyle(probe).color || GRAD[lv][j]; }   // level colors come from the theme
   for (const v of COLORS) { const raw = s.getPropertyValue("--"+v).trim(); probe.setCssProps({ "--probe": raw }); css[v] = win.getComputedStyle(probe).color || raw; } }
 const isPhone = () => (root.clientWidth || win.innerWidth) <= 760;
+/* panels that tuck away slide and fade like the legend: shown, they slide in from their edge; hidden, a copy slides out while the panel itself is
+   hidden at once, so code that reads .hidden never sees a half-closed panel. from: "left", "right" or "down", or a function returning one */
+const SLIDE_OFF = { left: "calc(-100% - 24px) 0", right: "calc(100% + 24px) 0", down: "0 calc(100% + 24px)" };
+function slide(el, hide, from){ if (!el || el.hidden === hide) return;
+  const still = !el.isConnected || win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (hide && !still && el.offsetParent) { const off = SLIDE_OFF[typeof from === "function" ? from() : from] || SLIDE_OFF.left, g = el.cloneNode(true), st = win.getComputedStyle(el);
+    g.querySelectorAll("input[name]").forEach(x => x.removeAttribute("name"));   // a copied radio would uncheck the real one
+    g.inert = true; g.setAttribute("aria-hidden", "true"); g.classList.add("ivm-ghost");
+    if (st.position === "static" || st.position === "relative") g.setCssStyles({ position: "absolute", left: el.offsetLeft + "px", top: el.offsetTop + "px", width: el.offsetWidth + "px", height: el.offsetHeight + "px", margin: "0" });   // in the flow (the trail): lift the copy out so the layout closes up at once
+    const sy = el.scrollTop, sx = el.scrollLeft; el.after(g); g.scrollTop = sy; g.scrollLeft = sx; el.hidden = true;
+    if (el._ivGhost) el._ivGhost.remove(); el._ivGhost = g;
+    const a = g.animate([{ translate: "0 0", opacity: 1 }, { translate: off, opacity: 0 }], { duration: 250, easing: "ease" });
+    const done = () => { g.remove(); if (el._ivGhost === g) el._ivGhost = null; };
+    a.onfinish = a.oncancel = done; win.setTimeout(done, 300); return; }   // the timer too: a hidden window sends no finish event
+  el.hidden = hide; if (hide || still) return;
+  if (el._ivGhost) { el._ivGhost.remove(); el._ivGhost = null; }
+  const off = SLIDE_OFF[typeof from === "function" ? from() : from] || SLIDE_OFF.left;
+  el.animate([{ translate: off, opacity: 0 }, { translate: "0 0", opacity: 1 }], { duration: 250, easing: "ease" }); }
 // state classes the stylesheet keys off (instead of :has, which is slow to re-match): panel open, legend open, focus bar shown, a clear-× showing
 function syncCls(){ const m = root.querySelector("main"), hd = root.querySelector("header"), a = root.querySelector("aside"), lg = root.querySelector("#legend"), fb = root.querySelector("#focusbar");
   if (m) { m.toggleClass("has-drawer", !!a && !a.hidden); m.toggleClass("legend-open", !!lg && !lg.classList.contains("collapsed")); }
@@ -5632,7 +5650,7 @@ const recIsOpen = () => view === "cockpit" ? RECCK : RECOPEN, recSetOpen = v => 
 function recSync(){ { const ae_ = doc.activeElement; RECLKQF = !!(ae_ && ae_.classList && ae_.classList.contains("lkq")); } recBuild(); const on = RECON && !isPhone() && (view === "cockpit" || edOn()); let R_ = 0; try { const c = cv.getBoundingClientRect(), mr = $("#main").getBoundingClientRect(); R_ = Math.max(0, Math.round(mr.right - c.right + sideW())); } catch (_) { /* not laid out yet */ }
   /* two panels on one arc (0.8.287): Recents, and Links below it in its own slot; either tucks to its own tab and the other stays where it is */
   const recShow = on && recIsOpen(), lkShow = lkOn() && !HUDCOL, both = recShow && lkShow;
-  RECTAB.hidden = !on || recIsOpen(); RECEL.hidden = !recShow; LKEL.hidden = !lkShow;
+  RECTAB.hidden = !on || recIsOpen(); slide(RECEL, !recShow, "right"); slide(LKEL, !lkShow, "right");
   for (const P of [RECTAB, RECEL, LKEL]) P.setCssProps({ "--hr": R_ + "px" }); root.setCssProps({ "--rcop": RECOP + "%" }); root.classList.toggle("tabclr", TABCLR);   /* the HUD tabs share the panels' opacity (0.8.304), when See-through tabs is on */
   /* where they sit: Recents alone near the top; with Links, a little lower, out of the corner. Links always in the same slot, just under where Recents
      ends when it's showing 7 notes, so it never moves when Recents tucks away (0.8.286/0.8.287) */
@@ -5651,7 +5669,7 @@ function recSync(){ { const ae_ = doc.activeElement; RECLKQF = !!(ae_ && ae_.cla
   /* tucks away as the editors do (0.8.242): a click on its header (not on the switch) or on ›, and it waits as a tab on the edge */
   hd.addEventListener("click", e => { if (e.target instanceof Element && e.target.closest("label, input, button")) return; e.stopPropagation(); recSetOpen(false); RECKEY = ""; recSync(); });
   /* the Emojis switch lives in Display now (0.8.270) */
-  const x = hd.createEl("button", { cls: "rcx", text: "›", attr: { type: "button", "aria-description": "Tuck Recents away" } }); x.onclick = e => { e.stopPropagation(); recSetOpen(false); RECKEY = ""; recSync(); };
+  const x = hd.createEl("button", { cls: "ivm-x", text: "×", attr: { type: "button", "aria-description": "Tuck Recents away" } }); x.onclick = e => { e.stopPropagation(); recSetOpen(false); RECKEY = ""; recSync(); };
   box = RECEL.createDiv({ cls: "rcl rcrec" + (RECLEFT ? " rcleft" : "") });
   { let sr = 0; box.addEventListener("scroll", () => { if (!sr) sr = win.requestAnimationFrame(() => { sr = 0; if (RECLAY) RECLAY(); }); }, { passive: true }); }   /* scrolled rows re-take the curve */
   /* laid out as Links is (0.8.239): 11px names on 14.5px rows, right-aligned, the age where Links shows its score, the emoji (or dot) at the end,
@@ -5686,7 +5704,7 @@ function recSync(){ { const ae_ = doc.activeElement; RECLKQF = !!(ae_ && ae_.cla
         lkApply(); });
       if (RECLKQF) win.setTimeout(() => { if (q_.isConnected) { q_.focus(); const L_ = q_.value.length; q_.setSelectionRange(L_, L_); } }, 0); }
     lhd.addEventListener("click", e => { if (e.target instanceof Element && e.target.closest("label, input, button")) return; e.stopPropagation(); hudCol(true); RECKEY = ""; recSync(); });
-    const x2 = lhd.createEl("button", { cls: "rcx", text: "›", attr: { type: "button", "aria-description": "Tuck Links away" } }); x2.onclick = e => { e.stopPropagation(); hudCol(true); RECKEY = ""; recSync(); };
+    const x2 = lhd.createEl("button", { cls: "ivm-x", text: "×", attr: { type: "button", "aria-description": "Tuck Links away" } }); x2.onclick = e => { e.stopPropagation(); hudCol(true); RECKEY = ""; recSync(); };
     lbox = LKEL.createDiv({ cls: "rcl lkl rcleft" });
     { let sr = 0; lbox.addEventListener("scroll", () => { if (!sr) sr = win.requestAnimationFrame(() => { sr = 0; if (RECLAY) RECLAY(); }); }, { passive: true }); }
     const G_ = HUDGRP ? lkGroups(D_.i, D_.list) : new Map(), order = [...D_.list.filter(j => !G_.has(j))], groups = new Map();
@@ -5818,22 +5836,34 @@ function drawContrails(){ if (!CTRON || !CTR.length) return; const now = perform
 
 // Hover labels (0.8.50). Obsidian draws its own tooltip for anything with an
 // aria-label, so the toolbar's and zoom buttons' labels move to data-tip (and a hidden span, for screen readers) and one small label of ours shows
-// on hover. To go back to Obsidian's tooltips, set HTIP to false.
+// on hover. To go back to Obsidian's tooltips, set HTIP to false. The Animations dock, the trail and the map's own edge buttons use it too, so every hint
+// on the map looks the same and follows the map's theme (Obsidian's follows Obsidian's).
 const HTIP = true;
 if (HTIP) { const tipEl = root.createDiv({ cls: "ivm-htip" }); tipEl.hidden = true; let tT = 0;
-  const SEL = "header button, header [role=button], header .chip, .zoom button";
+  const SEL = "header button, header [role=button], header .chip, .zoom button, #animdock button, #animdock input, #animdock label, #trail button, .trtab, .htab, .ckeject, .tgrip";
+  const NOTIP = ".acol, #legtab, #anitab, #legclose";   /* named on screen already: no hint at all (see below) */
+  let srN = 0, px_ = 0;   /* the pointer: the trail's grip runs the whole width, so its hint shows where you are on it */
   // only the toolbar's own buttons: the menus that drop from it (the maps menu's descriptions, the Display list…) keep their labels as they were (0.8.66)
-  const conv = el => { if (!(el instanceof HTMLElement) || !el.matches(SEL) || el.closest("#vmorepop, .mspop, .pop, [role=dialog], [id$=pop], .popover, #mapopts")) return; const l = el.getAttribute("aria-label") || el.getAttribute("title"); if (!l) return;
-    el.removeAttribute("aria-label"); el.removeAttribute("title"); el.dataset.tip = l; let sr = el.querySelector(":scope > .ivm-sr"); if (!sr) sr = el.createSpan({ cls: "ivm-sr" }); if (sr.textContent !== l) sr.setText(l); };
+  const conv = el => { if (!(el instanceof HTMLElement) || !el.matches(SEL) || el.matches(NOTIP) || el.closest("#vmorepop, .mspop, .pop, [role=dialog], [id$=pop], .popover, #mapopts")) return; const l = el.getAttribute("aria-label") || el.getAttribute("title"); if (!l) return;
+    el.removeAttribute("aria-label"); el.removeAttribute("title"); el.dataset.tip = l;
+    // screen readers keep the words: a button's become its name (a hidden span inside), a slider's or box's a hidden span beside it, a row's (a label) its description
+    if (/^(INPUT|SELECT)$/.test(el.tagName)) { let sr = el.nextElementSibling; if (!(sr && sr.classList.contains("ivm-sr") && sr.id)) { sr = doc.createElement("span"); sr.className = "ivm-sr"; sr.id = `ivm-sr-${++srN}-${Date.now() % 1e6}`; el.after(sr); }
+      if (sr.textContent !== l) sr.setText(l); el.setAttribute("aria-labelledby", sr.id); return; }
+    if (el.tagName === "LABEL") { el.setAttribute("aria-description", l); return; }
+    let sr = el.querySelector(":scope > .ivm-sr"); if (!sr) sr = el.createSpan({ cls: "ivm-sr" }); if (sr.textContent !== l) sr.setText(l);
+    if (el.getAttribute("role") === "separator") { if (!sr.id) sr.id = `ivm-sr-${++srN}-${Date.now() % 1e6}`; el.setAttribute("aria-labelledby", sr.id); } };   /* a grip takes no name from what's inside it */
   const all = () => root.querySelectorAll(SEL).forEach(conv); all();
   new MutationObserver(ms => { for (const m of ms) if (m.type === "attributes") conv(m.target); else for (const nd of m.addedNodes) if (nd instanceof HTMLElement) { conv(nd); nd.querySelectorAll && nd.querySelectorAll(SEL).forEach(conv); } })
     .observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-label", "title"] });
   const hide = () => { win.clearTimeout(tT); tipEl.hidden = true; };
-  root.addEventListener("pointerover", e => { const t = e.target instanceof Element ? e.target.closest("[data-tip]") : null; if (!t || !root.contains(t) || t.closest(".ivm-orbs")) return;
+  root.addEventListener("pointermove", e => { px_ = e.clientX; }, { passive: true });
+  root.addEventListener("pointerover", e => { px_ = e.clientX; const t = e.target instanceof Element ? e.target.closest("[data-tip]") : null; if (!t || !root.contains(t) || t.closest(".ivm-orbs")) return;
     win.clearTimeout(tT); tT = win.setTimeout(() => { if (!t.isConnected) return; const r = t.getBoundingClientRect(), rr = root.getBoundingClientRect(); tipEl.setText(t.dataset.tip || ""); tipEl.hidden = false;
-      const w = tipEl.offsetWidth, below = !t.closest(".zoom"); let x = r.left - rr.left + r.width / 2 - w / 2; x = Math.max(6, Math.min(rr.width - w - 6, x));
-      const y = below ? r.bottom - rr.top + 6 : r.top - rr.top + r.height / 2 - tipEl.offsetHeight / 2;
-      tipEl.style.left = Math.round(below ? x : r.left - rr.left - w - 8) + "px"; tipEl.style.top = Math.round(y) + "px"; }, 380); });
+      const w = tipEl.offsetWidth, h = tipEl.offsetHeight, side = !!t.closest(".zoom"), strip = t.matches(".tgrip"); let x = (strip ? px_ : r.left + r.width / 2) - rr.left - w / 2; x = Math.max(6, Math.min(rr.width - w - 6, x));
+      // beside the zoom buttons; above what sits along the bottom (the dock, the trail) or has no room under it; below the rest
+      const up = !side && (!!t.closest("#animdock, #trail, .trtab") || r.bottom - rr.top + 6 + h > rr.height - 4);
+      const y = side ? r.top - rr.top + r.height / 2 - h / 2 : up ? r.top - rr.top - h - 6 : r.bottom - rr.top + 6;
+      tipEl.style.left = Math.round(side ? r.left - rr.left - w - 8 : x) + "px"; tipEl.style.top = Math.round(Math.max(4, y)) + "px"; }, 380); });
   root.addEventListener("pointerout", e => { const t = e.target instanceof Element ? e.target.closest("[data-tip]") : null; if (t && !(e.relatedTarget instanceof Node && t.contains(e.relatedTarget))) hide(); });
   root.addEventListener("pointerdown", hide, true); }
 // Arena (0.8.44): put the note at the centre on the ring, in the next empty slot
@@ -5853,7 +5883,7 @@ root.querySelectorAll("#xmore option").forEach(o => { if (o.value && !axisHas(o.
 $("#alllinks").onclick = e => { showAll = !showAll; e.currentTarget.setAttribute("aria-pressed", String(showAll)); draw(); };
 
 // ---------- drawer ----------
-const drawer = $("#drawer");
+const drawer = $("#drawer"), DRFROM = () => isPhone() ? "down" : "right";
 // the note panel can tuck away to a tab on the right edge (like the legend); the note stays selected
 /* the note panel is retired on a computer (0.8.238): the primary note's strip and score list hold what it held,
    and Focus moved to the strip. It stays on phones, where the primary note editor doesn't open */
@@ -5862,7 +5892,7 @@ let drawerCollapsed = NOPANEL() || pref("iv-dcol", false) === true;
 const dtab = $("#main").createEl("button", { cls: "dtab", attr: { "aria-label": "Show the note panel", title: "Show the note panel" } }); dtab.hidden = true;
 function syncDtab(){ const on = sel >= 0 && drawerCollapsed && !NOPANEL(); dtab.hidden = !on; if (on) dtab.setText("‹  " + (N[sel].title.length > 40 ? N[sel].title.slice(0, 39) + "…" : N[sel].title)); }
 let PANAUTO = false;   // the note panel was tucked away by Edit mode (0.8.38), not by you: it comes back when the editors close
-function setCollapsed(c, auto){ if (NOPANEL()) c = true; ANCHOR_T = performance.now() + 700; drawerCollapsed = c; if (!auto) { save("iv-dcol", c); PANAUTO = false; } if (sel >= 0) { drawer.hidden = c; if (!c) drawer.scrollTop = 0; } syncDtab(); resize(); }
+function setCollapsed(c, auto){ if (NOPANEL()) c = true; ANCHOR_T = performance.now() + 700; drawerCollapsed = c; if (!auto) { save("iv-dcol", c); PANAUTO = false; } if (sel >= 0) { slide(drawer, c, DRFROM); if (!c) drawer.scrollTop = 0; } syncDtab(); resize(); }
 dtab.onclick = () => setCollapsed(false);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function noteList(ids, tag){
@@ -5883,22 +5913,26 @@ function addTrailGrip(el){
   const g = el.createDiv({ cls: "tgrip", attr: { title: "Drag up to lift the trail · double-click to reset", role: "separator", "aria-orientation": "horizontal", "aria-label": "Trail height" } });
   let y0 = 0, p0 = 0, on = false;
   g.addEventListener("pointerdown", e => { on = true; y0 = e.clientY; p0 = trailPad; g.setPointerCapture(e.pointerId); g.classList.add("on"); e.preventDefault(); });
-  g.addEventListener("pointermove", e => { if (on) setTrailPad(p0 + (y0 - e.clientY)); });
+  g.addEventListener("pointermove", e => { if (on) { setTrailPad(p0 + (y0 - e.clientY)); trailMeasure(); } });
   const stop = () => { if (!on) return; on = false; g.classList.remove("on"); save("iv-tpad", trailPad); };
   g.addEventListener("pointerup", stop); g.addEventListener("pointercancel", stop);
-  g.addEventListener("dblclick", () => { setTrailPad(0); save("iv-tpad", 0); }); }
+  g.addEventListener("dblclick", () => { setTrailPad(0); save("iv-tpad", 0); trailMeasure(); }); }
 /* the trail tucks away like the top bar (0.8.305): a chevron left of "Trail" tucks it, and a small tab in that same spot brings it back; your zoom and place stay */
 let TRCOL = pref("iv-trcol", false) === true, TRTAB = null;
-function trailCol(c){ const t0 = cv.getBoundingClientRect().top, l0 = cv.getBoundingClientRect().left, tx0 = tx, ty0 = ty; TRCOL = c; save("iv-trcol", c); renderTrail();
-  win.setTimeout(() => { resize(); const r = cv.getBoundingClientRect(); tx = tx0 + (l0 - r.left); ty = ty0 + (t0 - r.top); draw(); }, 30); }
+/* the map resizes right away, before the browser paints: the 30 ms wait let one frame show the map re-centred on the new height before it jumped back (a blink) */
+function trailCol(c){ const r0 = cv.getBoundingClientRect(), tx0 = tx, ty0 = ty; TRCOL = c; save("iv-trcol", c); renderTrail();
+  resize(); const r = cv.getBoundingClientRect(); tx = tx0 + (r0.left - r.left); ty = ty0 + (r0.top - r.top); draw(); placeAnitab(); }
+/* the tucked trail's tab, its chevron in a tab like Legend's and Animations', sits in the corner; the left stack (the legend, its tab, the Animations dock) leaves that corner free
+   and holds its place on screen as the trail shows, tucks or goes. CSS does the sums from the trail's height (styles.css, "--lfb") */
+function trailMeasure(){ const el = $("#trail");
+  if (!el.hidden && el.offsetHeight) root.setCssProps({ "--trh": el.offsetHeight + "px" }); }
 function renderTrail(){
   const el = $("#trail");
-  if (!TRTAB) { TRTAB = $("#main").createEl("button", { cls: "trtab", attr: { type: "button", "aria-description": "Show the trail" } }); setIcon(TRTAB, "chevron-up"); TRTAB.hidden = true; TRTAB.onclick = e => { e.stopPropagation(); trailCol(false); }; }
-  if (!trail.length && sel < 0) { el.hidden = true; TRTAB.hidden = true; return; }
-  root.classList.toggle("trhid", !!TRCOL);
-  if (TRCOL) { el.hidden = true; TRTAB.hidden = false; return; } TRTAB.hidden = true;
+  if (!TRTAB) { TRTAB = $("#main").createEl("button", { cls: "legtab trtab", attr: { type: "button", "aria-label": "Show the trail", "aria-expanded": "false" } }); setIcon(TRTAB, "chevron-down"); TRTAB.hidden = true;   /* .legtab turns it 180°: it reads as a chevron up */ TRTAB.onclick = e => { e.stopPropagation(); trailCol(false); }; }
+  if (!trail.length && sel < 0) { slide(el, true, "down"); TRTAB.hidden = true; root.classList.remove("trshow"); return; }
+  if (TRCOL) { slide(el, true, "down"); TRTAB.hidden = false; root.classList.remove("trshow"); trailMeasure(); return; } TRTAB.hidden = true;
   const items = [...trail]; if (sel >= 0) items.push(sel);
-  el.hidden = false;
+  slide(el, false, "down"); root.classList.add("trshow");
   html(el).v = `<button class="trcol" type="button" aria-description="Tuck the trail away"></button><span class="tl">Trail</span>` + items.map((j, idx) => [j, idx]).reverse().map(([j, idx], pos) => {   // newest on the left, older ones to the right
     const now = idx === items.length - 1 && sel >= 0, off = !baseOK(j);
     return (pos ? `<span class="ar">←</span>` : "") + `<button class="cr${now ? " now" : ""}${off ? " off" : ""}" data-ti="${idx}" title="${esc(N[j].title)}${off ? " (hidden by filters)" : ""}" ${off ? "disabled" : ""}>${lvDot(j)}<span>${esc(N[j].title)}</span></button>`;
@@ -5912,7 +5946,7 @@ function renderTrail(){
   $("#trclear").onclick = () => { trail = []; renderTrail(); };
   { const tc = el.querySelector(".trcol"); if (tc) { setIcon(tc, "chevron-down"); tc.onclick = e => { e.stopPropagation(); trailCol(true); }; } }
   el.scrollLeft = 0;
-  addTrailGrip(el);
+  addTrailGrip(el); trailMeasure();
 }
 // ---------- Edit mode (experimental, the road to 1.0): edit notes right on the map ----------
 // Two editors, each a real Obsidian editor (host.editCard): the main one on the left side (the centre card is gone since 0.8.195);
@@ -6518,11 +6552,11 @@ function select(i, fromTrail){ if (i !== sel) HUDI = -1;
   if (i >= 0 && sel >= 0 && sel !== i) ctrHop(sel, i);
   if (!fromTrail && i >= 0 && sel >= 0 && sel !== i) { trail.push(sel); if (trail.length > TRAIL_MAX) trail.shift(); }
   sel = i;
-  if (i < 0) { if (!drawer.hidden) { drawer.hidden = true; resize(); } syncDtab(); renderTrail(); draw(); return; }
+  if (i < 0) { if (!drawer.hidden) { slide(drawer, true, DRFROM); resize(); } syncDtab(); renderTrail(); draw(); return; }
   const d = N[i], up = [], down = [], rel = [], prop = [], upl = [], upTo = new Set();
   for (let q = 0; q < EOUT[i].length; q += 2) if (EOUT[i][q+1] === 1) upTo.add(EOUT[i][q]);   // notes named in this note's up property
   for (const j of new Set([...out[i], ...inn[i]])) if (vis[j]) { const kk = EKIND.get(i*n + j); (kk === 4 ? rel : kk === 5 ? prop : kk === 1 ? upl : N[j].level > d.level || (N[j].level === d.level && Y[j] < Y[i]) ? up : down).push(j); }
-  html(drawer).v = `<button class="x" id="dx">Close</button><button class="x dcol" id="dcol" title="Tuck the panel away; the note stays selected">›</button>
+  html(drawer).v = `<button class="x ivm-x" id="dx" aria-label="Close">×</button><button class="x dcol ivm-x" id="dcol" title="Tuck the panel away; the note stays selected">›</button>
     <h2>${esc(d.title)}</h2><div class="path">${esc(d.path)}${d.date ? " · " + esc(d.date) : ""}</div>
     <div class="lvl">Level ${d.level} · ${esc(LV[d.level].name)}</div>${axisValue(d) ? `<div class="lvl axv">${esc(axisValue(d))}</div>` : ""}${d.archive ? `<div class="lvl" style="margin-left:6px">Archive</div>` : ""}${view === "arc" ? `<div class="lvl axv" title="${esc(ARW[i])}">ARC · ${ARC_L[ARS[i]].name} · ${esc(ARW[i])}</div>` : ""}${view === "chord" ? `<div class="lvl axv">◯ ${esc(CHCAT[CHC[i]].short)}</div>` : ""}${view === "stars" && BOD[i] >= 0 ? `<div class="lvl axv">✦ ${esc(bodyLabel(i))}</div>` : ""}
     <div class="nums"><div><b>${d.body_in}</b><span>linked from</span></div><div><b>${d.body_out}</b><span>links to</span></div><div><b>${d.up_in}</b><span>link up to it</span></div><div><b>${d.score.toFixed(1)}</b><span>link score</span></div></div>
@@ -6535,7 +6569,7 @@ function select(i, fromTrail){ if (i !== sel) HUDI = -1;
     ${up.length ? `<h5><i style="border-color:var(--up)"></i>Above · ${up.length}</h5>${noteList(up)}` : ""}
     ${down.length ? `<h5><i style="border-color:var(--down)"></i>Below · ${down.length}</h5>${noteList(down)}` : ""}
     ${!up.length && !down.length && !rel.length && !prop.length && !upl.length ? `<h5>No links on the map</h5>` : ""}`;
-  const opening = drawer.hidden && !drawerCollapsed; drawer.hidden = drawerCollapsed; drawer.scrollTop = 0; syncDtab();
+  const opening = drawer.hidden && !drawerCollapsed; slide(drawer, drawerCollapsed, DRFROM); drawer.scrollTop = 0; syncDtab();
   if (opening) { const px_ = sx(X[i]), py_ = sy(Y[i]); ANCHOR_T = performance.now() + 700; resize(); if (!morphing) { tx += px_ - sx(X[i]); ty += py_ - sy(Y[i]); draw(); keepInView(i); } }   // the panel opening leaves the note where you clicked it (slid only if the panel would cover it)
   $("#dx").onclick = () => select(-1);
   $("#dcol").onclick = () => setCollapsed(true);
@@ -7174,7 +7208,7 @@ function setFocus(i, fromTrail){
   const wasF = focus >= 0; focus = i; computeFocus();
   if (wasF !== (i >= 0)) { try { if (GFUI) GFUI(); if (GPH.F) { GPH.F.heat(.3); GPH.wake(); win.setTimeout(() => GPH.F && GPH.F.heat(0), 900); } } catch (_) { /* no graph yet */ } }   /* Focus swaps the forces (0.8.300) */
   const fb = $("#focusbar"); if (fb.hidden !== (i < 0)) { fb.hidden = i < 0; if (i >= 0 && !fb.hasChildNodes()) html(fb).v = "&nbsp;"; resize(); }
-  const prev = sel; if (i >= 0) { sel = i; if (drawer.hidden && !isPhone() && !drawerCollapsed) { ANCHOR_T = performance.now() + 700; drawer.hidden = false; resize(); } }   // open the panel first so the camera plans for the narrower map
+  const prev = sel; if (i >= 0) { sel = i; if (drawer.hidden && !isPhone() && !drawerCollapsed) { ANCHOR_T = performance.now() + 700; slide(drawer, false, DRFROM); resize(); } }   // open the panel first so the camera plans for the narrower map
   relayout(true, false, i >= 0 ? (xs, ys) => (FZC && fzOn() ? closeTarget(xs, ys, i) : visTarget(xs, ys)) : () => fitTarget());
   sel = prev;
   if (i >= 0) select(i, fromTrail || prev === i);   // refresh the drawer with the focused set
@@ -7312,23 +7346,31 @@ let ckwmSync = () => {};
     orbit: () => view === "cockpit" ? "The ship circles the note you're at, mostly left or right, now and then climbing or diving about 30°, and never quite level.\n\nIdea circles the note you're at; Ideaverse pulls back until the whole sky fits and circles all of it.\n\nCalm, Slow and Lively set the speed. G starts and stops it."
       : "The map drifts on its own: flat maps glide and breathe; globes and 3D maps turn.\n\nCalm, Slow and Lively (or Earth, Mercury and LYT Speed on a globe) set the speed. O starts and stops it." };
   for (const s_ of SECS) { const w = body.createDiv({ cls: "aniwrap", attr: { "data-a": s_[0] } }); const lb_ = w.createDiv({ cls: "anilbl", text: s_[1] }); if (AHELP[s_[0]]) win.setTimeout(() => { if (QHELP) QHELP(lb_, AHELP[s_[0]]); }, 0); w.appendChild(s_[2]); s_[2].classList.add("anisec"); s_.push(w); }
-  const col = head.createEl("button", { cls: "acol" });
+  const col = head.createEl("button", { cls: "acol ivm-x", text: "×" });
   // tucked: a vertical tab like the legend's, just above it (or above the open legend)
   const atab = cv.parentElement.createEl("button", { cls: "legtab anitab", text: "Animations", attr: { id: "anitab", "aria-label": "Show animations", "aria-expanded": "false" } });
   atab.onclick = () => setC(false);
   placeAnitab = () => { const lt = $("#legtab"), lg = $("#legend"), m = cv.parentElement.getBoundingClientRect(); let b = 14;
     if (lt && !lt.hidden && lt.offsetParent) b = m.bottom - lt.getBoundingClientRect().top + 8;
-    else if (lg && !lg.classList.contains("collapsed") && lg.offsetParent) b = m.bottom - lg.getBoundingClientRect().top + 8;
-    atab.style.bottom = Math.round(b) + "px"; };
+    else if (lg && !lg.classList.contains("collapsed") && lg.offsetParent) { const q = lg.getBoundingClientRect(); b = m.bottom - (view === "cockpit" ? q.bottom - 75 : q.top) + 8; }   /* the Starship covers the Legend: only its tab's height is left free there */
+    else if (TRTAB && !TRTAB.hidden && TRTAB.offsetParent) b = m.bottom - TRTAB.getBoundingClientRect().top + 8;   // never over the trail's tab
+    atab.style.bottom = Math.round(b) + "px"; $("#main").setCssProps({ "--anb": Math.round(b) + "px" }); };
   const avail = s_ => !s_[2].hidden, running = s_ => /❚❚|■/.test(s_[3].textContent);
   const sync = () => { for (const s_ of SECS) { const w = s_[4], h = !avail(s_), r = running(s_); if (w.hidden !== h) w.hidden = h; if (w.classList.contains("run") !== r) w.classList.toggle("run", r); }
     const r = SECS.some(running); if (dock.classList.contains("running") !== r) { dock.classList.toggle("running", r); atab.classList.toggle("running", r); } };
   const mo = new MutationObserver(sync); for (const s_ of SECS) { mo.observe(s_[3], { childList: true, characterData: true, subtree: true }); mo.observe(s_[2], { attributes: true, attributeFilter: ["hidden", "class"] }); }
-  const setC = c => { dock.classList.toggle("collapsed", c); dock.hidden = c; atab.hidden = !c; if (c) placeAnitab(); col.setText(c ? "›" : "‹"); const t = c ? "Show animations" : "Tuck animations away"; col.setAttribute("aria-label", t); col.title = t; save("iv-acol", c); };
+  const setC = (c, still) => { dock.classList.toggle("collapsed", c); $("#main").classList.toggle("dock-open", !c); if (still) dock.hidden = c; else slide(dock, c, "left"); atab.hidden = !c; placeAnitab(); const t = c ? "Show animations" : "Tuck animations away"; col.setAttribute("aria-label", t); col.title = t; save("iv-acol", c); };
   col.onclick = () => setC(!dock.classList.contains("collapsed"));
   // like the legend: a click on the dock's empty space tucks it away
   dock.addEventListener("click", e => { if (!e.target.closest("button, input, select, label, a, .seg, #tourctl, #tldate")) setC(true); });
-  setC(pref("iv-acol", doc.body.classList.contains("is-mobile")) === true); sync(); }   // tucked away by default on phones and tablets
+  setC(pref("iv-acol", doc.body.classList.contains("is-mobile")) === true, true); sync(); }   // tucked away by default on phones and tablets
+// no hover tooltip on the Animations dock, the Legend, their tabs and ×s, or the trail: their names are already on screen. Obsidian turns any aria-label into
+// a tooltip, so these labels move to aria-description (screen readers still hear them) the moment the pointer arrives. The dock's own controls keep their hints.
+{ const QUIET = '#animdock, #animdock [role="group"], #animdock .acol, #anitab, #legtab, #legclose, #trail';
+  const hush = el => { if (el.hasAttribute("title")) { if (!el.getAttribute("aria-description")) el.setAttribute("aria-description", el.getAttribute("title")); el.removeAttribute("title"); }
+    if (el.hasAttribute("aria-label")) { el.setAttribute("aria-description", el.getAttribute("aria-label")); el.removeAttribute("aria-label"); } };
+  root.querySelectorAll(QUIET).forEach(hush);
+  on(root, "pointerover", e => { for (let x = e.target; x && x !== root; x = x.parentElement) if (x.matches(QUIET)) hush(x); }, true); }
 
 // ---------- header, legend, theme ----------
 const cnt = {};
@@ -7356,7 +7398,7 @@ function starLegend(){
   const key = mode === "ace" ? FOLD.map(a => `<div><i style="background:${SPAL[ACEC[a]]}"></i>${ACE_SYM[a] ? ACE_SYM[a].join(" ") : a}</div>`).join("")
     : mode === "time" ? `<div>${bar}old → new · ${fromY}–${NOW_Y}</div>` : `<div>${bar}${esc(ax ? ax.name : "")}: low → high</div>`;
   const ex = (txt) => `<div style="opacity:.85">${txt}</div>`;
-  return `<div class="lh"><span>Legend · Starfield</span><span class="lc" id="legclose" aria-hidden="true" title="Click anywhere to collapse">‹</span></div>`
+  return `<div class="lh"><span>Legend · Starfield</span><span class="lc ivm-x" id="legclose" aria-hidden="true" title="Click anywhere to collapse">×</span></div>`
     + `<div style="margin-top:2px;color:var(--ink)">Star color: ${mode === "ace" ? "folder" : mode === "time" ? "age" : esc(ax ? ax.name.toLowerCase() : "")}</div>` + key
     + (CLEAR() ? `<div style="margin-top:4px;color:var(--ink)">Every dot is a note · larger: higher level</div>` + ex(`Ringed dots: maps of maps and hubs (levels 4 and 5)`)
         + ex(`Tinted region: a galaxy, the notes that reach a hub (level 5) first`) + ex(`Nebulae: unlinked notes, by folder`) + (showArch && hasArch ? ex(`Ancient elliptical: archive`) : "")
@@ -7369,12 +7411,12 @@ function starLegend(){
 }
 function legend(){
   if (view === "stars") { html($("#legend")).v = starLegend(); return; }
-  if (view === "sense") { html($("#legend")).v = `<div class="lh"><span>Legend · Sensemakers</span><span class="lc" id="legclose" aria-hidden="true" title="Click anywhere to collapse">‹</span></div>`
+  if (view === "sense") { html($("#legend")).v = `<div class="lh"><span>Legend · Sensemakers</span><span class="lc ivm-x" id="legclose" aria-hidden="true" title="Click anywhere to collapse">×</span></div>`
     + LEVELS.slice(0,3).map(L => `<div><i style="background:linear-gradient(135deg,${GRAD[L.lv][0]},${GRAD[L.lv][1]});${lvSw(L.lv)}"></i>${L.lv} · ${L.name}</div>`).join("")
     + `<div><i style="background:${css.sl2}"></i>2 · Linked notes</div><div><i style="background:${css.sl1}"></i>1 · Unlinked notes</div>`
     + `<div style="margin-top:4px;color:var(--ink)">${senseSrc === "ai" ? `Placed by a one-time AI pass${SAI && SAI.date ? ` (${esc(SAI.date)})` : ""}` : "Placed by rules, no AI"}${syFull() ? "" : ` · ${SY0}–${SY1}`}</div><div style="opacity:.85">Left–right: reflection → expression</div><div style="opacity:.85">Up–down: bottom-up → top-down</div>`
     + `<div style="margin-top:4px;opacity:.85">▶ plays by month or week: each new note pops, streaks, drops or spirals to its spot</div>`; return; }
-  html($("#legend")).v = `<div class="lh"><span>${view === "spacetime" ? "Legend · Space-Time" : "Legend"}</span><span class="lc" id="legclose" aria-hidden="true" title="Click anywhere to collapse">‹</span></div>` + LEVELS.map(L => {
+  html($("#legend")).v = `<div class="lh"><span>${view === "spacetime" ? "Legend · Space-Time" : "Legend"}</span><span class="lc ivm-x" id="legclose" aria-hidden="true" title="Click anywhere to collapse">×</span></div>` + LEVELS.map(L => {
     const sw = L.lv >= 3 ? `background:linear-gradient(135deg,${GRAD[L.lv][0]},${GRAD[L.lv][1]});${lvSw(L.lv)}` : `background:${L.lv===2?css.l2:css.l1}`;
     return `<div><i style="${sw}"></i>${L.lv} · ${L.name} <span style="margin-left:auto;padding-left:10px">${(cnt[L.lv]||0).toLocaleString()}</span></div>`;
   }).join("") + (showArch && hasArch ? `<div><i style="background:none;border:1.5px solid ${css.muted}"></i>Archive (rings)</div>` : "") + `<div style="margin-top:4px"><i class="ln" style="border-color:${css.up}"></i>links above</div><div><i class="ln" style="border-color:${css.down}"></i>links below</div>` + (`<div><i class="ln" style="border-color:${css.upp}"></i>up property</div><div><i class="ln" style="border-color:${css.rel}"></i>related property</div><div><i class="ln" style="border-color:${css.prop}"></i>other properties (actors, director, by, next…)</div>`) + (focus >= 0 ? `<div><i class="ln" style="border-color:${css.muted};opacity:.5;border-top-width:1px"></i>links between the other notes in focus</div>` : "");
@@ -7397,6 +7439,7 @@ function legend(){
   if (view === "chord") $("#legend").createDiv({ text: chordBy === "time" ? "Arcs by year, clockwise from 12 o'clock (⚙ → Arcs by Folders for one arc per folder)." : "Arcs by folder (⚙ → Arcs by Time for one arc per year).", attr: { style: "margin-top:4px;opacity:.85;max-width:300px;white-space:normal" } });
   if (domeOn()) $("#legend").createDiv({ text: view === "emergence" ? "Planetarium: you stand at the center. Level 5 is the North Pole, Level 1 the South Pole; " + (mode === "ace" ? "your folders" : "time") + " runs around you. Drag to look around, scroll to zoom, ⤢ to face forward." : view === "gravity" ? "Dome: you stand at the center. Home and the hubs are overhead; the levels drop toward the horizon. Drag to look around, scroll to zoom, ⤢ to face forward." : "Dome: you stand at the center. Time runs around you; folders run from the North Pole (+) to the South Pole (x), with the equator halfway through your notes. Drag to look around, scroll to zoom, ⤢ to face forward.", attr: { style: "margin-top:4px;opacity:.85;max-width:300px;white-space:normal" } });
 }
+new ResizeObserver(() => { if (!dead) placeAnitab(); }).observe($("#legend"));   // another map's legend, or its long explanation unfolding: Animations stays right above it
 $("#legend").addEventListener("click", () => setLegend(false));   // a click anywhere on the legend tucks it away
 // Dark was retired (Oct 25–26): LYT Mode is the dark theme, so a dark Obsidian gets LYT Mode until a theme is picked
 { const db_ = root.querySelector('#themeseg button[data-th="dark"]'); if (db_) db_.remove(); }
@@ -8740,7 +8783,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
       mk("Instagram", b => copyGo(b, "https://www.instagram.com/"), "Copies the caption and opens Instagram; press + to post the " + (kind === "image" ? "picture" : "clip") + " from your vault");
       mk("TikTok", b => copyGo(b, "https://www.tiktok.com/upload"), "Copies the caption and opens TikTok's upload page; choose the " + (kind === "image" ? "picture" : "clip") + " from your vault");
       if (host.openFile) mk("Open", () => host.openFile(path), "Open it in Obsidian");
-      const x = card.createEl("button", { cls: "capx", text: "×", attr: { type: "button", "aria-label": "Close" } }); x.onclick = e => { e.stopPropagation(); URL.revokeObjectURL(url); cardOut(); }; };
+      const x = card.createEl("button", { cls: "capx ivm-x", text: "×", attr: { type: "button", "aria-label": "Close" } }); x.onclick = e => { e.stopPropagation(); URL.revokeObjectURL(url); cardOut(); }; };
     const stamp = () => { const d = new Date(), z = n_ => String(n_).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; };
     const saveIt = async (blob, ext, kind, vn = VN()) => { if (!host.saveCapture) return; capVN = vn; const name = `${stamp()} Maps of the Ideaverse${vn === "Ideaverse" ? "" : " " + vn}.${ext}`.replace(/[\\/:*?"<>|]/g, "-");
       try { const path = await host.saveCapture(name, await blob.arrayBuffer()); showCard(path, blob, kind); } catch (err) { showCard("Couldn't save: " + (err && err.message || err), blob, kind); } };
@@ -8948,13 +8991,13 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
       const orbitOn = () => /❚❚|■/.test(($("#dplay") || {}).textContent || "");
       const LK = {
         o: () => hit("#dplay"),
-        a: () => { const d = $("#animdock"); if (!d || d.hidden) return hit("#anitab"); const c_ = d.querySelector('button[aria-label="Tuck animations away"]'); if (c_) { c_.click(); return true; } return false; },
+        a: () => { const d = $("#animdock"); if (!d || d.hidden) return hit("#anitab"); const c_ = d.querySelector(".acol"); if (c_) { c_.click(); return true; } return false; },
         w: () => hit("#pplay"), t: () => vis_($("#timebar")) || !$("#timebar").hidden ? hit("#tlplay") : false,
         s: () => hit("#follownote"), f: () => hit("#filtbtn"), n: () => hit("#focusmode"), v: () => hit("#viewbtn"), z: () => { if (!fzOn()) return false; setFZ(!FZC); return true; } };
       ["j", "k", "l"].forEach((key, j) => LK[key] = () => { const bs = [...root.querySelectorAll("#driftseg button")].filter(vis_); const b_ = bs[j]; if (!b_) return false; b_.click(); if (!orbitOn()) hit("#dplay"); return true; });
       // ? opens a card of every key; Display ends with a row that opens it too
       const card = cv.parentElement.createDiv({ cls: "keycard", attr: { role: "dialog", "aria-label": "Keyboard shortcuts" } }); card.hidden = true;
-      const fillCard = () => { card.empty(); const hd = card.createDiv({ cls: "kch" }); hd.createSpan({ text: "Keyboard shortcuts" }); const x_ = hd.createEl("button", { cls: "kcx", text: "×", attr: { type: "button", "aria-label": "Close" } }); x_.onclick = () => { card.hidden = true; };
+      const fillCard = () => { card.empty(); const hd = card.createDiv({ cls: "kch" }); hd.createSpan({ text: "Keyboard shortcuts" }); const x_ = hd.createEl("button", { cls: "kcx ivm-x", text: "×", attr: { type: "button", "aria-label": "Close" } }); x_.onclick = () => { card.hidden = true; };
         const cols = card.createDiv({ cls: "kcc" }), sec = (t, rows) => { const c_ = cols.createDiv({ cls: "kcs" }); c_.createDiv({ cls: "pt", text: t }); for (const [k_, d_] of rows) { const r_ = c_.createDiv({ cls: "kcr" }); const kk = r_.createSpan({ cls: "kcks" }); for (const one of k_.split(" ")) kk.createEl("kbd", { text: one }); r_.createSpan({ text: d_ }); } };
         sec("Maps", [...KEYED()].map(([k_, ch]) => [k_, [...ch.childNodes].filter(x => !(x.classList && x.classList.contains("mkey"))).map(x => x.textContent).join("").trim()]).sort((a_, b_) => "1234567890-=[]\\".indexOf(a_[0]) - "1234567890-=[]\\".indexOf(b_[0])));
         sec("On the map", [["O", "Orbit on or off"], ["J K L", "Orbit slow, medium, fast"], ["A", "Show or tuck Animations"], ["W", "Wander Mode"], ["T", "Timelapse"], ["S", "Sync with the editor"], ["F", "Filter"], ["N", "Focus"], ["Z", "Zoom: Normal or Close-Up on the note"], ["V", "Saved views"], ["/", "Find a note"], ["Esc", "Close a menu, or let go of a note"], ["?", "This list"]]);
@@ -8965,8 +9008,9 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
       onKey(e => { if (e.key === "Escape" && !card.hidden) card.hidden = true; });
       { const kr = DI.p.createEl("button", { cls: "drow kbrow", attr: { type: "button" } }); kr.createSpan({ text: "Keyboard shortcuts" }); kr.createEl("kbd", { text: "?" }); kr.onclick = e => { e.stopPropagation(); closePops(); fillCard(); card.hidden = false; }; }
       // each button's hover hint ends with its key, and keeps it when the hint changes (Play becomes Pause, say)
-      const hint = (el, k_) => { if (!el) return; const add = () => { const l_ = el.getAttribute("aria-label") || el.getAttribute("title") || ""; if (!l_ || l_.endsWith(` (${k_})`)) return; el.setAttribute("aria-label", `${l_.replace(/ \([A-Z/?]\)$/, "")} (${k_})`); };
-        add(); new MutationObserver(add).observe(el, { attributes: true, attributeFilter: ["aria-label", "title"] }); };
+      const hint = (el, k_) => { if (!el) return; const add = () => { const a_ = el.getAttribute("aria-label") || el.getAttribute("title") || "", l_ = a_ || el.dataset.tip || ""; if (!l_ || l_.endsWith(` (${k_})`)) return;
+          const v_ = `${l_.replace(/ \([A-Z/?]\)$/, "")} (${k_})`; if (a_) el.setAttribute("aria-label", v_); else el.dataset.tip = v_; };   /* the hover label's words live in data-tip (HTIP) */
+        add(); new MutationObserver(add).observe(el, { attributes: true, attributeFilter: ["aria-label", "title", "data-tip"] }); };
       for (const [id, k_] of [["#dplay", "O"], ["#pplay", "W"], ["#tlplay", "T"], ["#follownote", "S"], ["#filtbtn", "F"], ["#focusmode", "N"], ["#anitab", "A"], ["#viewbtn", "V"]]) hint($(id), k_);
       onKey(e => { if (e.metaKey || e.ctrlKey || e.altKey) return; const f_ = LK[e.key === "?" ? "?" : e.key.length === 1 ? e.key.toLowerCase() : ""]; if (!f_) return; const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
         if (f_()) e.preventDefault(); }); }

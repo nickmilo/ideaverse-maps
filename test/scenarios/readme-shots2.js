@@ -5,7 +5,7 @@ module.exports = async ({ page, sleep }) => {
   if (process.env.DESK) { await page.evaluate(() => app.emulateMobile(false)); await sleep(3000); }
   await page.evaluate(() => app.commands.executeCommandById('ideaverse-maps:open')); await page.waitForSelector('.ivm canvas', { timeout: 120000 }); await sleep(2500);
   // the Animations dock tucked away, so it never covers a map
-  await page.evaluate(() => { const d = document.querySelector('.ivm #animdock'); if (d && !d.classList.contains('collapsed')) { const c = d.querySelector('button[aria-label="Tuck animations away"]'); if (c) c.click(); } }); await sleep(400);
+  await page.evaluate(() => { const d = document.querySelector('.ivm #animdock'); if (d && !d.classList.contains('collapsed')) { const c = d.querySelector('.acol'); if (c) c.click(); } }); await sleep(400);
   const ev = (f, a) => page.evaluate(f, a);
   const theme = async t => { await ev(t => document.querySelector(`.ivm #themeseg button[data-th="${t}"]`).click(), t); await sleep(700); };
   const core = async v => { await ev(v => { const b = document.querySelector(`.ivm #vseg button[data-v="${v}"]`); if (b.getAttribute('aria-pressed') !== 'true') b.click(); }, v); await sleep(2500); await close(); };
