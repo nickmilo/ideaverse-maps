@@ -750,9 +750,7 @@ function buildGlow(){
     if (b.kind === "gal") { halo(R*1.1, b.hue, "30"); halo(R*.6, b.hue, "22"); halo(R*.3, "#fff1d6", "aa"); halo(R*.1, "#ffffff", "dd"); }
     else if (b.kind === "dwarf") halo(R*1.1, b.hue, "26");
     else if (b.kind === "old") { halo(R*1.1, "#ff7a3c", "28"); halo(R*.45, "#ffb070", "40"); halo(R*.12, "#fff0d8", "88"); }
-    else if (b.kind === "home") { halo(R*1.3, "#ffd27a", "30"); halo(R*.35, "#ffffff", "bb");
-      c.save(); c.translate(cx, cy); c.rotate(-.35); c.scale(1, .42); c.lineWidth = 7*gs; c.strokeStyle = "rgba(255,190,110,.22)"; c.beginPath(); c.arc(0, 0, R*.7, 0, 6.2832); c.stroke();
-      c.lineWidth = 2.5*gs; c.strokeStyle = "rgba(255,226,170,.5)"; c.beginPath(); c.arc(0, 0, R*.6, 0, 6.2832); c.stroke(); c.restore(); }
+    else if (b.kind === "home") { halo(R*1.3, "#ffd27a", "30"); halo(R*.35, "#ffffff", "bb"); }   /* its ring is drawn each frame in homeRing, so it stays sharp at any zoom */
     else if (b.kind === "neb") halo(R*.9, b.hue, "18");
     // every note adds a little light where it sits: this is what draws the arms and the wisps
     const big = b.kind === "neb" ? 30 : b.kind === "old" ? 18 : 20;
@@ -797,12 +795,18 @@ function starsBg(){
   buildGlow();
   if (EXTS.length) xCall("chartUnder", { ctx, sx, sy, k, W, H, bgDim, UB, starVer });
   ctx.globalCompositeOperation = "lighter";
-  for (let a = bgDim; a > .001; a -= 1) { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(GLOW, sx(UB.x0), sy(UB.y0), (UB.x1 - UB.x0)*k, (UB.y1 - UB.y0)*k); }
+  for (let a = bgDim; a > .001; a -= 1) { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(GLOW, sx(UB.x0), sy(UB.y0), (UB.x1 - UB.x0)*k, (UB.y1 - UB.y0)*k); homeRing(Math.min(1, a)); }
   const wf = Math.max(0, Math.min(1, (.7 - k)/.45));   // the cosmic web fades out as you zoom into a galaxy
   if (wf > 0 && showAll) { ctx.globalAlpha = wf*bgDim; ctx.drawImage(WEB, sx(UB.x0), sy(UB.y0), (UB.x1 - UB.x0)*k, (UB.y1 - UB.y0)*k); }
   if (chx("gas")) chartGas(bgDim);
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; if (EXTS.length) xCall("chartOver", { ctx, sx, sy, k, W, H, bgDim, UB, starVer }); galNames();
 }
+// Home's tilted ring, stroked straight onto the map each frame (it used to live in the cached glow, which is capped at 2000 px and went blocky when zoomed in)
+function homeRing(al){ if (CLEAR()) return;
+  for (const b of BODIES) { if (b.kind !== "home" || (BODIES.on && !BODIES.on[b.id])) continue; const R = b.r*k;
+    ctx.save(); ctx.globalAlpha = al; ctx.translate(sx(UC.x + b.x), sy(UC.y + b.y)); ctx.rotate(-.35); ctx.scale(1, .42);
+    ctx.lineWidth = 7*k; ctx.strokeStyle = "rgba(255,190,110,.22)"; ctx.beginPath(); ctx.arc(0, 0, R*.7, 0, 6.2832); ctx.stroke();
+    ctx.lineWidth = 2.5*k; ctx.strokeStyle = "rgba(255,226,170,.5)"; ctx.beginPath(); ctx.arc(0, 0, R*.6, 0, 6.2832); ctx.stroke(); ctx.restore(); } }
 // Starfield: galaxy names sit behind everything but the Linking Your Thinking mark (0.8.19): drawn with the sky, before links, stars and note names
 const galNames = () => { if (view !== "stars" || expOn() || domeOn()) return; LH = []; ctx.save(); starLabels(); ctx.restore(); };
 function starsNotes(lit, dim){
@@ -4695,7 +4699,7 @@ let HOLOPAUSE = pref("iv-holopause", false) === true;
 const HOLOICON = "glasses";   /* the Holodeck's icon (0.9.98) */
 let raf = 0; function draw(){ if (HOLOPAUSE && typeof holoOn === "function" && holoOn()) return; if (!raf) raf = RAF(render); }
 function animateTo(t){ const k0=k, x0=tx, y0=ty, t0=performance.now(), dur=420, mid = morphId;
-  const step = now => { if (camBusy && camBusy !== mid) return; const p = Math.min(1,(now-t0)/dur), e = 1-Math.pow(1-p,3);
+  const step = now => { if (camBusy && camBusy !== mid) return; const p = Math.max(0, Math.min(1,(now-t0)/dur)), e = 1-Math.pow(1-p,3);   /* a frame can carry a time from before the glide began: below 0 the zoom turned negative and the map stuck there */
     k = k0 + (t.k-k0)*e; tx = x0 + (t.tx-x0)*e; ty = y0 + (t.ty-y0)*e; render(); if (p<1) RAF(step); };
   RAF(step); }
 let sphTw = 0, sphTurning = false;
@@ -5891,8 +5895,14 @@ function addTrailGrip(el){
 let TRCOL = pref("iv-trcol", false) === true, TRTAB = null;
 function trailCol(c){ const t0 = cv.getBoundingClientRect().top, l0 = cv.getBoundingClientRect().left, tx0 = tx, ty0 = ty; TRCOL = c; save("iv-trcol", c); renderTrail();
   win.setTimeout(() => { resize(); const r = cv.getBoundingClientRect(); tx = tx0 + (l0 - r.left); ty = ty0 + (t0 - r.top); draw(); }, 30); }
+/* a plain mouse wheel scrolls the trail sideways (it took shift + wheel before); a sideways swipe, ctrl + wheel, or a trail that fits keeps the default */
+function trailWheel(e){ const el = e.currentTarget;
+  if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+  const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1), left = el.scrollLeft;
+  el.scrollLeft = left + dy; if (el.scrollLeft !== left) e.preventDefault(); }
 function renderTrail(){
   const el = $("#trail");
+  if (!el.dataset.ivwheel) { el.dataset.ivwheel = "1"; el.addEventListener("wheel", trailWheel, { passive: false }); }
   if (!TRTAB) { TRTAB = $("#main").createEl("button", { cls: "trtab", attr: { type: "button", "aria-description": "Show the trail" } }); setIcon(TRTAB, "chevron-up"); TRTAB.hidden = true; TRTAB.onclick = e => { e.stopPropagation(); trailCol(false); }; }
   if (!trail.length && sel < 0) { el.hidden = true; TRTAB.hidden = true; return; }
   root.classList.toggle("trhid", !!TRCOL);
@@ -7164,7 +7174,9 @@ function closeTarget0(xs, ys, i){ if (view === "stars") return starFocusTarget(x
   const kk = Math.max(.08, Math.min(8, R/d)); return { k: kk, tx: vw/2 - xs[i]*kk, ty: H/2 - ys[i]*kk }; }
 function setFZ(c){ FZC = c; save("iv-fzclose", c); syncFZ(); if (GRV()) GPH.touched = true;   /* the graphs' "view follows" would undo the zoom (0.8.308) */ if (focus >= 0) { setFocus(focus, true); return; }
   if (!fzOn()) return; if (c && sel >= 0 && vis[sel] && VV(sel)) animateTo(closeTarget(X, Y, sel)); else if (!c) animateTo(fitTarget()); }
-function syncFZ(){ const b = root.querySelector("#fzbtn"); if (!b) return; const h = !fzOn(); if (b.hidden !== h) { b.hidden = h; if (!h) draw(); } b.setAttribute("aria-pressed", String(FZC)); b.setAttribute("aria-description", FZC ? "Zoom: Close-Up (Z for Normal)" : "Zoom: Normal (Z for Close-Up on the note you're on)"); }
+function syncFZ(){ const b = root.querySelector("#fzbtn"); if (!b) return; const h = !fzOn(); if (b.hidden !== h) { b.hidden = h; if (!h) draw(); } b.setAttribute("aria-pressed", String(FZC));
+  /* a label, not a description, so the hover tip shows it like the other zoom buttons' (the tip moves it to data-tip, so compare there) */
+  const l = FZC ? "Close-Up zoom is on: click for Normal (Z)" : "Close-Up zoom: frame the picked note and its links (Z)"; if (b.dataset.tip !== l && b.getAttribute("aria-label") !== l) b.setAttribute("aria-label", l); }
 function starFocusTarget(xs, ys, i){ const vw = W - sideW(), cx = vw/2, cy = H/2, R = .44*Math.min(vw, H); let d = 0;
   const b = BOD[i] >= 0 ? BODIES[BOD[i]] : null, h = b && b.core != null ? b.core : -1;
   if (h >= 0 && h !== i) d = Math.hypot(xs[h] - xs[i], ys[h] - ys[i]);
@@ -8803,7 +8815,10 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   const FOLD_T = new Set(), vfold = doc.createElement("div"); vfold.className = "vfold"; { const pop = $("#vmorepop"), t0 = pop.querySelector(":scope > .pt"); if (t0) { t0.setText("Maps of the Ideaverse"); t0.after(vfold); } else pop.prepend(vfold); }
   const tabV = v => v === "spacetime" ? "emergence" : v;
   const fitTabs = () => { const vs = $("#vseg"), mo = $("#vmore"), sm = $("#vsegms"), tl = sm.parentElement; if (!vs || !sm.isConnected || !sm.clientWidth) return;
-    const over = () => sm.scrollWidth > sm.clientWidth + 1 || tl.scrollWidth > tl.clientWidth + 1;
+    // an open menu (the gear's, Filter's) is wider than its button and would read as overflow, pushing the tools to a second row that stayed after it closed:
+    // menus are set aside while the toolbar is measured (in the same frame, so nothing shows)
+    const over = () => { const open = [...tl.querySelectorAll(".mspop:not([hidden])")]; for (const p_ of open) p_.classList.add("ivm-unmeasured");
+      const o = sm.scrollWidth > sm.clientWidth + 1 || tl.scrollWidth > tl.clientWidth + 1; for (const p_ of open) p_.classList.remove("ivm-unmeasured"); return o; };
     // since 0.7.15 the four main maps live in the one maps menu (☰ + the map's name), so the tabs stay folded
     const fold = () => { for (const b of MAIN) { b.hidden = true; FOLD_T.add(b.dataset.v); } };
     // one row if it fits (folding tabs as needed); if even Emergence alone doesn't fit beside the tools, the tools drop to a second row and the tabs get the whole first row
