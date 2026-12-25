@@ -7926,8 +7926,10 @@ if (host.onSavedChange) host.onSavedChange(txt => loadSavedText(txt, true));
 function placePop(el){ el.setCssProps({ "--popx": "0px" }); const R = root.getBoundingClientRect(), r = el.getBoundingClientRect();
   let dx = 0; if (r.right > R.right - 8) dx = R.right - 8 - r.right; if (r.left + dx < R.left + 8) dx = R.left + 8 - r.left;
   if (dx) el.setCssProps({ "--popx": `${Math.round(dx)}px` }); }
+// …and again whenever an open one changes size (opening a list inside Filter widens it), so it never grows past the edge
+const popRO = new ResizeObserver(es => { for (const e of es) if (!e.target.hidden && e.contentRect.width > 0) placePop(e.target); });
 const popObs = new MutationObserver(ms => { let st = false;
-  for (const m of ms) { const t = m.target; if (m.attributeName === "hidden" && t.classList.contains("mspop") && !t.hidden) placePop(t);
+  for (const m of ms) { const t = m.target; if (m.attributeName === "hidden" && t.classList.contains("mspop") && !t.hidden) { placePop(t); popRO.observe(t); }
     if (t.id === "drawer" || t.id === "legend" || t.id === "focusbar" || t.classList.contains("qx")) st = true; }
   if (st) syncCls(); });
 popObs.observe(root, { subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
@@ -8477,7 +8479,10 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   // folded names line up in a row at the top, and the menu narrows to the lists still open
   // a fixed row of switches (Years, Folders, Collections, Bases), always in the same place, opens and folds each list; folded lists simply leave
   const fheads = doc.createElement("div"); fheads.className = "fheads"; FI.p.insertBefore(fheads, fcols); const fbreak = fcols.createDiv({ cls: "fbreak" });
-  const fitCols = () => { const all = [...fcols.querySelectorAll(":scope > .fcol")], open = all.filter(c => !c.classList.contains("shut")).length, openL = all.filter(c => !c.classList.contains("shut") && !c.classList.contains("ycol")).length; fbreak.hidden = !(open && open < all.length); FI.p.setCssProps({ "--fcn": String(Math.max(openL, 1.6)) }); };
+  // the menu is never narrower than the row of switches, so the switches stay on one line (they used to wrap at the narrow width and jump back up as lists opened)
+  const rowW = () => { let w = 0, k = 0; for (const b of fheads.children) { const bw = b.hidden ? 0 : b.getBoundingClientRect().width; if (bw) { w += bw; k++; } } if (!w) return 0; const cs = win.getComputedStyle(FI.p);
+    return Math.ceil(w + (k - 1) * (parseFloat(win.getComputedStyle(fheads).columnGap) || 6) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth)) + 2; };   // exact widths, plus a little room (rounded widths came up short)
+  const fitCols = () => { const all = [...fcols.querySelectorAll(":scope > .fcol")], open = all.filter(c => !c.classList.contains("shut")).length, openL = all.filter(c => !c.classList.contains("shut") && !c.classList.contains("ycol")).length; fbreak.hidden = !(open && open < all.length); FI.p.setCssProps({ "--fcn": String(Math.max(openL, 1.6)) }); if (!FI.p.hidden) { const w = rowW(); if (w) FI.p.setCssProps({ "--fhw": w + "px" }); placePop(FI.p); } };   // also covers windows where the ResizeObserver is held back (a background window)
   // each column (Folders, Collections, Bases) folds away under its name, so more of the map shows behind the menu
   for (const fc of fcols.querySelectorAll(":scope > .fcol")) { const pt = fc.querySelector(".fhd > .pt"); if (!pt) continue; const key = "iv-fshut-" + pt.textContent.trim().toLowerCase();
     pt.classList.add("fcolt"); pt.setAttribute("role", "button"); pt.tabIndex = 0;
@@ -8490,10 +8495,10 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
     const hd_ = fc.querySelector(".fhd"); hd_.classList.add("fhdt"); hd_.addEventListener("click", e => { if (e.target.closest("button, input, select, label")) return; flip(e); }); }
   // a dot before each list's name while it's narrowing the map: Years when not every year shows, Folders when some are off, and so on
   { const live = { years: () => yrv(view) && (yrNarrow() || winSpan() > 0), folders: () => !$("#foldx").hidden, collections: () => colls.length > 0, mocs: () => !!MS, properties: () => !!PRS, bases: () => BQ.length > 0 };
-    const dots = () => { for (const hb of fheads.querySelectorAll(".fhb")) { const f_ = live[hb.dataset.f]; const on_ = !!(f_ && f_()); hb.classList.toggle("live", on_); } };
+    const dots = () => { for (const hb of fheads.querySelectorAll(".fhb")) { const f_ = live[hb.dataset.f]; const on_ = !!(f_ && f_()); hb.classList.toggle("live", on_); } if (!FI.p.hidden) fitCols(); };
     fDots = dots; dots(); }
   $("#foldms").hidden = true; $("#collms").hidden = true; $("#foldms").classList.add("gone"); $("#collms").classList.add("gone"); $("#effbtn").setText("Light up areas and projects");
-  opener(FI, () => { renderFoldList(); renderCollList(true); syncColl(); });
+  opener(FI, () => { renderFoldList(); renderCollList(true); syncColl(); win.setTimeout(fitCols, 0); });
   // Display: links, theme, how scoring works
   const DI = popBtn("disp", "Display", "display");
   const dsec = (title, el) => { const w = DI.p.createDiv({ cls: "fsec" }); w.createDiv({ cls: "pt", text: title }); w.appendChild(el); };
@@ -8997,7 +9002,7 @@ let scopeSig = null, baseSig = null, baseDirty = false;
 if (following) win.setTimeout(() => followPath(host.activePath && host.activePath(), true), 400);   // opened while following: start on the active note
 
 return {
-  destroy(){ dead = true; xCall("destroy"); closeEds(); for (const o of Object.values(EDS)) o.el.remove(); pvLayer.remove(); ro.disconnect(); popObs.disconnect(); for (const id of frames) win.cancelAnimationFrame(id); frames.clear();
+  destroy(){ dead = true; xCall("destroy"); closeEds(); for (const o of Object.values(EDS)) o.el.remove(); pvLayer.remove(); ro.disconnect(); popObs.disconnect(); popRO.disconnect(); for (const id of frames) win.cancelAnimationFrame(id); frames.clear();
     win.clearTimeout(senseTimer); win.clearTimeout(pTimer); driftStop(); tip.remove(); },
   openNote(path){ const i = PIDX.get(path); if (i != null) navTo(i); },
   // a map embedded in a note (0.8.171): show a saved view, by name or as the view itself (from a .moti file)
