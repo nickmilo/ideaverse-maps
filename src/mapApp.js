@@ -5891,8 +5891,14 @@ function addTrailGrip(el){
 let TRCOL = pref("iv-trcol", false) === true, TRTAB = null;
 function trailCol(c){ const t0 = cv.getBoundingClientRect().top, l0 = cv.getBoundingClientRect().left, tx0 = tx, ty0 = ty; TRCOL = c; save("iv-trcol", c); renderTrail();
   win.setTimeout(() => { resize(); const r = cv.getBoundingClientRect(); tx = tx0 + (l0 - r.left); ty = ty0 + (t0 - r.top); draw(); }, 30); }
+/* a plain mouse wheel scrolls the trail sideways (it took shift + wheel before); a sideways swipe, ctrl + wheel, or a trail that fits keeps the default */
+function trailWheel(e){ const el = e.currentTarget;
+  if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+  const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1), left = el.scrollLeft;
+  el.scrollLeft = left + dy; if (el.scrollLeft !== left) e.preventDefault(); }
 function renderTrail(){
   const el = $("#trail");
+  if (!el.dataset.ivwheel) { el.dataset.ivwheel = "1"; el.addEventListener("wheel", trailWheel, { passive: false }); }
   if (!TRTAB) { TRTAB = $("#main").createEl("button", { cls: "trtab", attr: { type: "button", "aria-description": "Show the trail" } }); setIcon(TRTAB, "chevron-up"); TRTAB.hidden = true; TRTAB.onclick = e => { e.stopPropagation(); trailCol(false); }; }
   if (!trail.length && sel < 0) { el.hidden = true; TRTAB.hidden = true; return; }
   root.classList.toggle("trhid", !!TRCOL);
