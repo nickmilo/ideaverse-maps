@@ -4684,9 +4684,10 @@ function fitTarget(){ const f = fitTarget0(); if (!CAPFIT) return f; const a = c
 // the room the open Legend and Animations dock take on the left (desktop); tucked away, just their tabs. Fit all used to keep 400 px free
 // whatever was open, leaving Ideaverse, Obsidian, Treemap, Mosaic and the rest small and pushed right
 let EDLW = 0;   // the primary note's width, when it's open
-function leftCol(){ if (isPhone()) return 0; if (EDLW) return EDLW; const c = cv.getBoundingClientRect(); let r = 40;
+function leftCol(){ if (isPhone()) return 0; if (EDLW && !LEDGEX) return EDLW; const c = cv.getBoundingClientRect(), r0 = LEDGEX + 40; let r = r0;
   for (const el of [$("#legend"), $("#animdock")]) { if (!el || el.hidden || el.classList.contains("collapsed")) continue; const b = el.getBoundingClientRect(); if (b.width > 0) r = Math.max(r, b.right - c.left + 12); }
-  return Math.min(r, 400); }
+  if (LEDGEX && W - sideW() - r < 360) return r0;   /* beside the open primary note the map needs the room more: it runs under them */
+  return Math.min(r, LEDGEX + 400); }
 function fitTarget0(){ const pad = 56;
   if (globeOn()) { const lc = leftCol(), [vw, mx] = besideHud(lc, W - sideW() - lc); return {k: .44*Math.min(vw, H)/(CS_R*1.08), tx: mx, ty: H/2}; }
   if (expOn()) { const lc = leftCol(), own = view === "compass" || view === "arena", v0 = W - sideW() - lc - (own && EDS && !EDS.right.el.hidden ? W - sideW() - edRect("right").x : 0), [vw, mx] = own ? besideHud(lc, v0) : [v0, lc + v0/2], b = expBox, bw = b.x1 - b.x0, bh = b.y1 - b.y0, kk = Math.min((vw - pad)/bw, (H - pad)/bh);   // beside the bars' column
@@ -5004,7 +5005,7 @@ function render(){
   drawSlotX();
   drawContrails();
   drawLive();
-  for (const o of Object.values(EDS)) o.place(); placeOrbs();
+  for (const o of Object.values(EDS)) o.place(); leftEdge(); placeOrbs();
   drawPreviews();
 
   orbWake();   // Star Chart's turning orbits run on their own layer (starts or stops it)
@@ -5713,6 +5714,7 @@ const deskNarrow = () => isPhone() && !doc.body.classList.contains("is-mobile"),
 function narrowSync(){ const nw = deskNarrow(); if (nw === !!NARW) return false;
   if (nw) { NARW = { ro: RECOPEN, rc: RECCK, hc: HUDCOL }; RECOPEN = false; RECCK = false; HUDCOL = true; } else { RECOPEN = NARW.ro; RECCK = NARW.rc; HUDCOL = NARW.hc; NARW = null; }
   RECKEY = ""; return true; }
+let LEDGER = 0;
 function recSync(){ { const ae_ = doc.activeElement; RECLKQF = !!(ae_ && ae_.classList && ae_.classList.contains("lkq")); } recBuild(); narrowSync(); const on = RECON && !hudPhone() && (view === "cockpit" || !host.embed);   /* on every map, Edit mode on or off, as Links is; a map inside a note stays without it */ let R_ = 0; try { const c = cv.getBoundingClientRect(), mr = $("#main").getBoundingClientRect(); R_ = Math.max(0, Math.round(mr.right - c.right + sideW())); } catch (_) { /* not laid out yet */ }
   /* two panels on one arc (0.8.287): Recents, and Links below it in its own slot; either tucks to its own tab and the other stays where it is */
   const recShow = on && recIsOpen(), lkShow = lkOn() && !HUDCOL, both = recShow && lkShow;
@@ -5725,7 +5727,7 @@ function recSync(){ { const ae_ = doc.activeElement; RECLKQF = !!(ae_ && ae_.cla
   { const ov = view === "stars" ? OVT.sf : view === "cockpit" ? OVT.ck : -1; let ft = 0; if (ov >= 0) try { ft = Math.max(0, Math.round($("#main").getBoundingClientRect().bottom - cv.getBoundingClientRect().top - ov + 10)); } catch { ft = 0; }
     for (const P of [RECEL, LKEL]) P.setCssProps({ "--rcfoot": ft + "px" }); RECFOOT = ft; }   /* clear of the overview map, with 10px to spare */
   if (on && !recIsOpen()) { const t_ = "Recents"; if (RECTAB.textContent !== t_) RECTAB.setText(t_); }
-  stackTabs();
+  stackTabs(); if (!LEDGER) LEDGER = win.requestAnimationFrame(() => { LEDGER = 0; if (!dead) leftEdge(); });   /* the Legend and Animations beside the primary note make room right away */
   if (!(recShow || lkShow)) { if (RECHV >= 0 && RECHVEL && !RECHVEL.isConnected) { RECHV = -1; RECHVEL = null; } return; }
   const L = recShow ? recList() : [], D_ = lkShow ? lkData() : null; LKEL.classList.toggle("ck", view === "cockpit");
   for (const P of [RECEL, LKEL]) { P.setCssProps({ "--rcop": RECOP + "%", "--rcw": (RECW || 300) + "px" }); P.classList.toggle("narrow", RECW > 0 && RECW < 250); }
@@ -6229,7 +6231,7 @@ function makeEd(kind){
   const tab = side ? $("#main").createEl("button", { cls: "dtab edtab edtab-" + kind, attr: { "aria-label": "Show the editor", title: "Show the editor" } }) : null; if (tab) tab.hidden = true;
   const o = { kind, el, nav, strip, drop, open_: "", sub_: "", ed: null, path: null, key: "", pb, col: side && pref("iv-edcol-" + kind, false) === true,
     tabSync(){ if (!tab) return; const on = o.col && !!o.path; tab.hidden = !on; if (!on) return; const nm = t.textContent || "";
-      tab.setText((kind === "left" ? "›  " : "‹  ") + (nm.length > 40 ? nm.slice(0, 39) + "…" : nm)); if (kind === "right") tab.style.right = sideW() + "px"; if (kind === "right") stackTabs(); },
+      tab.setText(nm.length > 40 ? nm.slice(0, 39) + "…" : nm); if (kind === "right") tab.style.right = sideW() + "px"; if (kind === "right") stackTabs(); },
     collapse(c){ o.col = c; save("iv-edcol-" + kind, c); if (o.path) { el.hidden = c; o.key = ""; o.place(); } o.tabSync(); edFree(); if (!c && o.ed) { o.ed.resize(); } draw(); },
     place(){ o.tabSync(); if (el.hidden) return; const r = edRect(kind), c = cv.getBoundingClientRect(), pr = (el.offsetParent || el.parentElement).getBoundingClientRect(), key = [r.x, r.y, r.w, r.h, c.left - pr.left, c.top - pr.top].join(); if (key === o.key) return; o.key = key;
       el.style.left = (c.left - pr.left + r.x) + "px"; el.style.top = (c.top - pr.top + r.y) + "px"; el.style.width = r.w + "px"; el.style.height = r.h + "px"; if (o.ed) o.ed.resize(); },
@@ -6237,7 +6239,7 @@ function makeEd(kind){
     async open(i){ const p = N[i].path, prevP = o.path; if (!o.ed) { o.ed = host.editCard(); body.appendChild(o.ed.el); }
       const nw = o.path !== p; o.path = p; t.setText(N[i].title); if (nw) { o.open_ = ""; o.sub_ = ""; } fillStrip(o, i); edLook(el); const was = el.hidden; el.hidden = o.col; o.key = ""; o.place(); if (was !== el.hidden) edFree();
       if (kind === "right" && nw) { supHist(p); hudFollow(i); if (holoOn()) supTab(i, prevP); }   /* in the Holodeck every note beside you has a tab (0.9.42) */   /* a note that opens beside is the active one: the HUD, and in Focus the graph, follow it (0.9.28) */
-      if (nw) { await o.ed.open(p); o.ed.resize(); propKeep(el); } } };
+      if (nw) { const ed_ = o.ed; await ed_.open(p); if (o.ed !== ed_) return; /* closed while the note was loading (Edit mode flipped off) */ ed_.resize(); propKeep(el); } } };
   /* drag a title bar onto the other note and they swap (0.9.42): a plain click still tucks it away */
   { let hd_ = null, swallow = false;
     hd.addEventListener("pointerdown", e => { if (e.button !== 0 || !(e.target instanceof Element) || e.target.closest("button") || !o.path) return; hd_ = { x: e.clientX, y: e.clientY, on: false, gh: null, tgt: null };
@@ -6345,9 +6347,25 @@ function histGo(d_){ const q = HPOS + d_; if (q < 0 || q >= HIST.length) return;
   /* in Focus, back and forward go to a note outside the focused links too, and the focus moves with you (0.9.38) */
   if (!vis[i] && focus >= 0 && visNoFocus(i)) { HPOS = q; HNAV = HIST[q]; setFocus(i); syncNav(); return; }
   if (!vis[i]) { new Notice(`${N[i].title} is filtered out of this map.`); return; } HPOS = q; HNAV = HIST[q]; select(i); syncNav(); }
-function edFree(){ holoSync(); EDLW = !EDS.left.el.hidden ? edRect("left").x + edRect("left").w + 12 : 0; for (const o of Object.values(EDS)) { o.key = ""; o.place(); } }
+function edFree(){ holoSync(); EDLW = !EDS.left.el.hidden ? edRect("left").x + edRect("left").w + 12 : 0; for (const o of Object.values(EDS)) { o.key = ""; o.place(); } leftEdge(); }
+/* with the primary note open, the left edge's things (the Legend and Animations, open or tucked, and the trail's tab) line up along its right edge instead of under it.
+   styles.css moves them by --edl; --edw is the most an open one may be wide there, short of the zoom buttons, the support note, or an open Recents or Links. Too little map left beside the note for
+   any of that (.edtight): they wait, hidden, until it's tucked. In the Holodeck they stay behind the veil, where they were */
+let LEDGE = "", LEDGEX = 0;   /* LEDGEX: how far they moved, in the canvas's px; 0 while they sit at the map's own edge */
+function leftEdge(){ const M = $("#main"); if (!EDS || !M) return; const on = !EDS.left.el.hidden && !holoOn(); let x = 0, w = 0, tight = false, over = false; LEDGEX = 0;
+  if (on) { const r = edRect("left"), sup = !EDS.right.el.hidden, free = (sup ? edRect("right").x : W - sideW()) - r.x - r.w; tight = free < 320;
+    if (!tight) LEDGEX = r.x + r.w; x = Math.round(cv.getBoundingClientRect().left - M.getBoundingClientRect().left + r.x + r.w);
+    w = free - (sup ? 28 : 90); for (const P of [RECEL, LKEL]) if (P && !P.hidden && P.offsetLeft) w = Math.min(w, P.offsetLeft - x - 28); over = w < 280; w = Math.round(Math.max(280, w)); }
+  const key = [on, x, w, tight, over].join(); if (key === LEDGE) return; LEDGE = key;
+  M.classList.toggle("edopen", on && !tight); M.classList.toggle("edtight", tight); M.classList.toggle("edover", over && !tight);   /* no room short of Links: over it, not under */
+  M.setCssProps({ "--edl": x + "px", "--edw": w + "px" }); placeAnitab(); }
 function panBack(){ if (PANAUTO && EDS.left.el.hidden) { PANAUTO = false; setCollapsed(false, true); } }   // the note panel returns when the primary note closes
 function closeEds(){ for (const o of Object.values(EDS)) o.close(); panBack(); }
+// Display → Edit mode, switched in place: it used to rebuild the whole map, which blinked, slid the tucked panels out and back, and let go of the note you were on
+function editMode(on){ if (on === EDITM) return; const held = HOLOPAUSE && holoOn(); EDITM = on; save("iv-editm", on); orbKey = "";
+  if (!on) { closeEds(); if (held) holoCatchUp(); }   /* a map paused behind the Holodeck missed your last moves */
+  else if (edOn() && sel >= 0 && vis[sel]) { tabTake(sel); void openMain(sel); }   /* the note you're on opens, as if you had just picked it */
+  edFree(); syncOrbs(); cmpSync(); arenaSync(); if (view === "compass") refitSoon(); draw(); }
 async function openMain(i){ if (!edOn() || i < 0 || !vis[i]) { EDS.left.close(); if (!edOn()) EDS.right.close(); if (PANAUTO) { PANAUTO = false; setCollapsed(false, true); } return; }
   const m = edMain();
   if (m.el.hidden && !m.col && !drawerCollapsed) { PANAUTO = true; setCollapsed(true, true); }   // the editor shows the note: the note panel tucks away (its tab brings it back)
@@ -8643,9 +8661,9 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   alCb.onchange = () => { if (alCb.checked !== showAll) $("#alllinks").click(); };
   /* Edit mode became the map's way of working (0.8.214): its switch and the indented group are gone, and what it held sits at the top level:
      the editor's theme and opacity together, note mini-previews, and orb tab names (orb tabs themselves are always on) */
-  /* Edit mode, back as a switch (0.9.18): off, picking a note opens it in an Obsidian tab beside the map, as before Edit mode; the map rebuilds itself to match */
+  /* Edit mode, back as a switch (0.9.18): off, picking a note opens it in an Obsidian tab beside the map, as before Edit mode; the map stays as it is and only the editors come and go (editMode) */
   if (!host.embed) { const l = DI.p.createEl("label", { cls: "pmaps drow" }), cb = l.createEl("input", { type: "checkbox" }); cb.checked = EDITM; l.createEl("i", { cls: "sw" }); l.createSpan({ text: "Edit mode" });
-    cb.onchange = () => { save("iv-editm", cb.checked); if (host.remount) host.remount(); }; }
+    l.classList.add("editm"); cb.onchange = () => editMode(cb.checked); }
   if (!host.embed) { const l = DI.p.createEl("label", { cls: "pmaps drow" }), cb = l.createEl("input", { type: "checkbox" }); cb.checked = HOLOPAUSE; l.createEl("i", { cls: "sw" }); l.createSpan({ text: "Pause the map behind the Holodeck" });
     cb.onchange = () => { holoPause(cb.checked); }; }
   { const g = DI.p;

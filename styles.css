@@ -405,7 +405,8 @@
 .ivm .dtab{position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:4;writing-mode:vertical-rl;max-height:70%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:600 12px var(--body);color:var(--ink);background:color-mix(in srgb,var(--bg) 94%,transparent);border:1px solid var(--line);border-right:0;border-radius:8px 0 0 8px;padding:12px 6px;cursor:pointer;box-shadow:-4px 0 14px rgba(0,0,0,.08)}
 .ivm .dtab:hover{border-color:var(--accent);color:var(--accent)}
 .ivm .edtab{max-height:40%}
-.ivm .edtab-left{right:auto;left:0;top:46px;transform:none;border-right:1px solid var(--line);border-left:0;border-radius:0 8px 8px 0;box-shadow:4px 0 14px rgba(0,0,0,.08)}
+/* reads upward, as Legend's and Animations' tabs below it do */
+.ivm .edtab-left{right:auto;left:0;top:46px;transform:rotate(180deg)}
 .ivm .edtab-right{top:26%}
 .ivm-card .cardcol{font-size:15px;line-height:1}
 .ivm aside h2{font:var(--dw) 28px/1.08 var(--display);letter-spacing:-.015em;margin:28px 0 6px;overflow-wrap:anywhere}
@@ -1873,7 +1874,7 @@ body.ivm-linkcolors.ivm-sflinks.theme-light{--ivk-upp:#b8860b;--ivk-up:#1f86c4;-
 .ivm .ivm-qhcard[hidden]{display:none}
 .ivm .ivm-qhcard p{margin:0 0 6px}.ivm .ivm-qhcard p:last-child{margin:0}
 /* the Recents and Links tabs, tucked away, follow the HUD's Opacity: at 0% only their thin outline and name stay, so the sky shows through (0.8.304, Nick) */
-.ivm.tabclr .dtab.rectab,.ivm.tabclr .dtab.hudtab{background:color-mix(in srgb,var(--bg) var(--rcop,94%),transparent);box-shadow:none}
+.ivm.tabclr .dtab.rectab,.ivm.tabclr .dtab.edtab-right,.ivm.tabclr .dtab.hudtab{background:color-mix(in srgb,var(--bg) var(--rcop,94%),transparent);box-shadow:none}
 /* the trail's tuck chevron, and the tab that brings it back (0.8.305, Nick), in the top bar's style */
 .ivm .trail .trcol{appearance:none;background:none;border:0;box-shadow:none;height:auto;padding:2px;margin:0 2px 0 -8px;color:var(--muted);cursor:pointer;flex:none;display:inline-flex;align-items:center}
 .ivm .trail .trcol:hover{color:var(--accent)}
@@ -1896,15 +1897,23 @@ body.ivm-linkcolors.ivm-sflinks.theme-light{--ivk-upp:#b8860b;--ivk-up:#1f86c4;-
    and at least their old 42px over the pane's bottom, clear of the status bar (--rfb0); the edge tabs take their share of the whole height, main and trail together */
 .ivm main{--rfb0:14px;--trk:calc(var(--trh,41px) - var(--trs));--rfb:calc(max(var(--rfb0), 14px + var(--trh,41px)) - var(--trk))}
 body:not(.is-mobile) .ivm main{--rfb0:42px}
+/* the primary note open: the left stack lines up along its right edge, clear of it (leftEdge in mapApp.js sets --edl and --edw), and what its tabs open opens there too */
+.ivm main.edopen .legtab{left:var(--edl)}
+.ivm main.edopen .legend{left:calc(14px + var(--edl));max-width:var(--edw);box-sizing:border-box}
+.ivm .app main.edopen #animdock{left:calc(14px + var(--edl));right:auto;width:max-content;max-width:min(430px,var(--edw));bottom:var(--anb);max-height:calc(100% - var(--anb) - 14px)}   /* above the Legend here too, in narrow panes as well */
+.ivm main.edover :is(.legend,#animdock){z-index:7}   /* no room short of an open Links or Recents (6): on top of it, not showing through it */
+.ivm main.edtight :is(.legtab,.legend,#animdock){visibility:hidden}
 .ivm.ivm-land main{--rfb:var(--rfb0)}   /* no trail there, so no room to keep for it */
 .ivm main .zoom,body:not(.is-mobile) .ivm main .zoom,body:not(.is-mobile) .ivm main.has-drawer .zoom{bottom:var(--rfb)}
 .ivm main .dtab.rectab{top:calc(.16*(100% + var(--trk)))}
 .ivm main .edtab-right{top:calc(.36*(100% + var(--trk)))}   /* up a little, so Links can sit higher without touching it */
 .ivm main .dtab.hudtab{top:min(.56*(100% + var(--trk)), 100% - var(--rfb) - var(--zmh,154px) - 8px - var(--hth,106px)/2)}   /* or just above the zoom buttons (--zmh, their height, from hudTab), if it would reach them: 8px, and half its own height (--hth) */
 .ivm main .dtab.rectab,.ivm main .edtab-right,.ivm main .dtab.hudtab{max-height:calc(.22*(100% + var(--trk)))}
-/* Links and Recents tucked look like Legend's and Animations' tabs: small mono capitals, no arrow, no shadow */
-.ivm main .dtab.rectab,.ivm main .dtab.hudtab{font:500 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);background:color-mix(in srgb,var(--bg) 92%,transparent);box-shadow:none}
-.ivm main .dtab.rectab:hover,.ivm main .dtab.hudtab:hover{color:var(--ink);border-color:var(--ink)}
+/* Links, Recents and both of Edit mode's notes tucked look like Legend's and Animations' tabs: small mono capitals, no arrow, no shadow. A note's name keeps its own capitals,
+   and its emoji and Chinese turn with the letters */
+.ivm main .dtab.rectab,.ivm main .dtab.hudtab,.ivm main .dtab.edtab{font:500 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);background:color-mix(in srgb,var(--bg) 92%,transparent);box-shadow:none}
+.ivm main .dtab.edtab{text-transform:none;text-orientation:sideways}
+.ivm main .dtab.rectab:hover,.ivm main .dtab.hudtab:hover,.ivm main .dtab.edtab:hover{color:var(--ink);border-color:var(--ink)}
 @container ivm (max-width:760px){.ivm main{--lfb0:68px}   /* narrow panes keep the stack where it sat (68px) */
 .ivm #animdock{bottom:calc(14px + var(--trs));max-height:calc(100% - 28px - var(--trs))}
 .ivm:where(:not([data-view="cockpit"])) main.legend-open #animdock{left:14px;bottom:var(--anb);max-height:calc(100% - var(--anb) - 14px)}   /* above the open Legend here too, not over it */
