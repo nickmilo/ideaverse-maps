@@ -750,9 +750,7 @@ function buildGlow(){
     if (b.kind === "gal") { halo(R*1.1, b.hue, "30"); halo(R*.6, b.hue, "22"); halo(R*.3, "#fff1d6", "aa"); halo(R*.1, "#ffffff", "dd"); }
     else if (b.kind === "dwarf") halo(R*1.1, b.hue, "26");
     else if (b.kind === "old") { halo(R*1.1, "#ff7a3c", "28"); halo(R*.45, "#ffb070", "40"); halo(R*.12, "#fff0d8", "88"); }
-    else if (b.kind === "home") { halo(R*1.3, "#ffd27a", "30"); halo(R*.35, "#ffffff", "bb");
-      c.save(); c.translate(cx, cy); c.rotate(-.35); c.scale(1, .42); c.lineWidth = 7*gs; c.strokeStyle = "rgba(255,190,110,.22)"; c.beginPath(); c.arc(0, 0, R*.7, 0, 6.2832); c.stroke();
-      c.lineWidth = 2.5*gs; c.strokeStyle = "rgba(255,226,170,.5)"; c.beginPath(); c.arc(0, 0, R*.6, 0, 6.2832); c.stroke(); c.restore(); }
+    else if (b.kind === "home") { halo(R*1.3, "#ffd27a", "30"); halo(R*.35, "#ffffff", "bb"); }   /* its ring is drawn each frame in homeRing, so it stays sharp at any zoom */
     else if (b.kind === "neb") halo(R*.9, b.hue, "18");
     // every note adds a little light where it sits: this is what draws the arms and the wisps
     const big = b.kind === "neb" ? 30 : b.kind === "old" ? 18 : 20;
@@ -797,12 +795,18 @@ function starsBg(){
   buildGlow();
   if (EXTS.length) xCall("chartUnder", { ctx, sx, sy, k, W, H, bgDim, UB, starVer });
   ctx.globalCompositeOperation = "lighter";
-  for (let a = bgDim; a > .001; a -= 1) { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(GLOW, sx(UB.x0), sy(UB.y0), (UB.x1 - UB.x0)*k, (UB.y1 - UB.y0)*k); }
+  for (let a = bgDim; a > .001; a -= 1) { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(GLOW, sx(UB.x0), sy(UB.y0), (UB.x1 - UB.x0)*k, (UB.y1 - UB.y0)*k); homeRing(Math.min(1, a)); }
   const wf = Math.max(0, Math.min(1, (.7 - k)/.45));   // the cosmic web fades out as you zoom into a galaxy
   if (wf > 0 && showAll) { ctx.globalAlpha = wf*bgDim; ctx.drawImage(WEB, sx(UB.x0), sy(UB.y0), (UB.x1 - UB.x0)*k, (UB.y1 - UB.y0)*k); }
   if (chx("gas")) chartGas(bgDim);
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; if (EXTS.length) xCall("chartOver", { ctx, sx, sy, k, W, H, bgDim, UB, starVer }); galNames();
 }
+// Home's tilted ring, stroked straight onto the map each frame (it used to live in the cached glow, which is capped at 2000 px and went blocky when zoomed in)
+function homeRing(al){ if (CLEAR()) return;
+  for (const b of BODIES) { if (b.kind !== "home" || (BODIES.on && !BODIES.on[b.id])) continue; const R = b.r*k;
+    ctx.save(); ctx.globalAlpha = al; ctx.translate(sx(UC.x + b.x), sy(UC.y + b.y)); ctx.rotate(-.35); ctx.scale(1, .42);
+    ctx.lineWidth = 7*k; ctx.strokeStyle = "rgba(255,190,110,.22)"; ctx.beginPath(); ctx.arc(0, 0, R*.7, 0, 6.2832); ctx.stroke();
+    ctx.lineWidth = 2.5*k; ctx.strokeStyle = "rgba(255,226,170,.5)"; ctx.beginPath(); ctx.arc(0, 0, R*.6, 0, 6.2832); ctx.stroke(); ctx.restore(); } }
 // Starfield: galaxy names sit behind everything but the Linking Your Thinking mark (0.8.19): drawn with the sky, before links, stars and note names
 const galNames = () => { if (view !== "stars" || expOn() || domeOn()) return; LH = []; ctx.save(); starLabels(); ctx.restore(); };
 function starsNotes(lit, dim){
