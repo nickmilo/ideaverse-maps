@@ -8803,7 +8803,10 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   const FOLD_T = new Set(), vfold = doc.createElement("div"); vfold.className = "vfold"; { const pop = $("#vmorepop"), t0 = pop.querySelector(":scope > .pt"); if (t0) { t0.setText("Maps of the Ideaverse"); t0.after(vfold); } else pop.prepend(vfold); }
   const tabV = v => v === "spacetime" ? "emergence" : v;
   const fitTabs = () => { const vs = $("#vseg"), mo = $("#vmore"), sm = $("#vsegms"), tl = sm.parentElement; if (!vs || !sm.isConnected || !sm.clientWidth) return;
-    const over = () => sm.scrollWidth > sm.clientWidth + 1 || tl.scrollWidth > tl.clientWidth + 1;
+    // an open menu (the gear's, Filter's) is wider than its button and would read as overflow, pushing the tools to a second row that stayed after it closed:
+    // menus are set aside while the toolbar is measured (in the same frame, so nothing shows)
+    const over = () => { const open = [...tl.querySelectorAll(".mspop:not([hidden])")]; for (const p_ of open) p_.classList.add("ivm-unmeasured");
+      const o = sm.scrollWidth > sm.clientWidth + 1 || tl.scrollWidth > tl.clientWidth + 1; for (const p_ of open) p_.classList.remove("ivm-unmeasured"); return o; };
     // since 0.7.15 the four main maps live in the one maps menu (☰ + the map's name), so the tabs stay folded
     const fold = () => { for (const b of MAIN) { b.hidden = true; FOLD_T.add(b.dataset.v); } };
     // one row if it fits (folding tabs as needed); if even Emergence alone doesn't fit beside the tools, the tools drop to a second row and the tabs get the whole first row

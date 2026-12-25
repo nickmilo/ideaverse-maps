@@ -2440,6 +2440,8 @@ body.ivm-grabbing,body.ivm-grabbing *{cursor:grabbing}
 .ivm .ivm-recents:not(.ivm-lkhud) > .rch{padding-bottom:3px}
 .ivm .ivm-recents:not(.ivm-lkhud) .rcl{margin-top:3px;padding-top:9px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 8px,#000 calc(100% - 6px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 8px,#000 calc(100% - 6px),transparent 100%)}
 .ivm .ivm-recents.paired:not(.ivm-lkhud) .rcl.rcrec{max-height:calc(17.5px * var(--rcrows,10) + 15px)}
+/* an open menu set aside for a moment while the toolbar measures its room */
+.ivm .mspop.ivm-unmeasured{display:none !important}
 /* 0.9.133, Nick: a pane's title in the theme's own text color, not gold, and no icon before it (the HUD keeps both) */
 .ivd.ivd-links .ivd-lkhd .ivd-h{color:var(--text-normal)}
 /* Book cover shapes (0.9.149): Level 5 a crisp square, Level 4 an upright triangle, as on the Linking Your Thinking cover. A triangle needs a wider box than the diamond to read the same size */
