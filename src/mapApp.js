@@ -586,7 +586,11 @@ const xCall = (f, ...a) => { for (const x of EXTS) if (x[f]) { try { x[f](...a);
 if (EXTS.length) win.setTimeout(() => { try { if (xOn()) { relayout(false); BAC.key = ""; } } catch (_) { /* the map closed first */ } }, 0);   /* the first filter ran before the extensions were attached */
 const UC = {x: WW/2, y: WH/2};
 const SADJ = Array.from({length:n}, () => []);
-for (const [a,b,t] of E) if ((t <= 1 || t === 4) && !ARCH[a] && !ARCH[b]) { SADJ[a].push(b); SADJ[b].push(a); }
+// the links galaxies grow along: the text, up and related; Starfield's ⚙ → Every property link adds the rest (author, class, source…)
+function buildSADJ(all){ for (const a of SADJ) a.length = 0; for (const [a,b,t] of E) if ((t <= 1 || t === 4 || (all && t === 5)) && !ARCH[a] && !ARCH[b]) { SADJ[a].push(b); SADJ[b].push(a); } }
+buildSADJ((pref("iv-ckx", null) || {}).plinks === true);
+// notes in the Hidden-until-picked folder join a galaxy but never carry it on to other notes, as they never count toward a score
+const SPACK = new Uint8Array(n); if (PACKS0) for (let i = 0; i < n; i++) if (N[i].path.startsWith(PACKS0 + "/")) SPACK[i] = 1;
 const GHUE = ["#7b5cff","#ff4fa3","#2fc6ff","#ff9f43","#3ee0a0","#c46bff","#ff6b6b","#4f8cff","#ffd166","#5eead4","#f472b6","#a3e635"];
 const NEBC = {"+":"#38d6c4", "Atlas":"#e0a84a", "Calendar":"#e05a8c", "Efforts":"#4a8fe0", "x":"#9a6bff"};
 const NEB_PAL = ["#7bd66a","#f08a5d","#5ec8f2","#d58cf0","#f2d16b","#6be0c4","#f07aa0","#8fa6ff"];
@@ -606,7 +610,7 @@ function layoutStars(){
   // capture: breadth-first from every core at once; at equal distance the stronger core wins
   const own = new Int32Array(n).fill(-1), hop = new Uint8Array(n).fill(255), qq = [];
   cores.sort((a,b) => N[b].score - N[a].score).forEach(c => { own[c] = c; hop[c] = 0; qq.push(c); });
-  for (let h=0; h<qq.length; h++) { const u = qq[h]; for (const v of SADJ[u]) { if (isHome[v] || own[v] >= 0) continue; own[v] = own[u]; hop[v] = Math.min(254, hop[u]+1); qq.push(v); } }
+  for (let h=0; h<qq.length; h++) { const u = qq[h]; for (const v of SADJ[u]) { if (isHome[v] || own[v] >= 0) continue; own[v] = own[u]; hop[v] = Math.min(254, hop[u]+1); if (!SPACK[v]) qq.push(v); } }
   const B = []; const add = b => { b.id = B.length; B.push(b); return b; };
   const home = add({kind:"home", name:"Home", members:[...homes], x:0, y:0, fixed:true});
   const byCore = new Map();
@@ -614,9 +618,9 @@ function layoutStars(){
   for (let i=0;i<n;i++) if (own[i] >= 0) byCore.get(own[i]).members.push(i);
   // linked notes no core reached: small clusters, or (linked only to a home note) Home's orbit
   const seen = new Uint8Array(n), field = [];
-  for (let i=0;i<n;i++) { if (seen[i] || own[i] >= 0 || isHome[i] || ARCH[i] || N[i].level < 2) continue;
+  for (const pk of PACKS0 ? [0, 1] : [0]) for (let i=0;i<n;i++) { if (SPACK[i] !== pk || seen[i] || own[i] >= 0 || isHome[i] || ARCH[i] || N[i].level < 2) continue;
     const comp = [i]; seen[i] = 1;
-    for (let h=0; h<comp.length; h++) for (const v of SADJ[comp[h]]) if (!seen[v] && !isHome[v] && own[v] < 0 && !ARCH[v]) { seen[v] = 1; comp.push(v); }
+    for (let h=0; h<comp.length; h++) if (!SPACK[comp[h]]) for (const v of SADJ[comp[h]]) if (!seen[v] && !isHome[v] && own[v] < 0 && !ARCH[v]) { seen[v] = 1; comp.push(v); }
     if (comp.length >= 2) { comp.sort((a,b) => N[b].score - N[a].score); add({kind:"dwarf", core:comp[0], name:N[comp[0]].title, members:comp}); }
     else if (out[i].some(j => isHome[j]) || inn[i].some(j => isHome[j])) home.members.push(i);
     else field.push(i); }
@@ -2698,10 +2702,10 @@ function ckSF(){ layoutStars(); build3D(); const now = win.performance.now(), tu
   if (turn && CKW === "sf") for (const it of CK.items) { it.x = P[3 * it.i]; it.y = P[3 * it.i + 1]; it.z = P[3 * it.i + 2]; }   /* the panels ride along with their stars */
   return CKSF; }
 // the Starfield world's layers, each a mini switch in the Cockpit's ⚙ (0.8.96)
-const CKX_DEF = { pv: true, mirror: false, rear: false, card: false, gasp: false, rel: true, haze: false, names: true, gas: true, rings: true, orb: true, read: true, lines: true, mini: true, twinkle: true, posts: true, dial: true, turn: false, emo: false };
+const CKX_DEF = { pv: true, mirror: false, rear: false, card: false, gasp: false, rel: true, haze: false, names: true, gas: true, rings: true, orb: true, read: true, lines: true, mini: true, twinkle: true, posts: true, dial: true, turn: false, emo: false, plinks: false };
 let CKX = (() => { const o = pref("iv-ckx", null); return Object.assign({}, CKX_DEF, o && typeof o === "object" ? o : {}); })();
 const chxSF = k_ => !!CKX[k_];
-const CKX_LABELS = [["mirror", "Rear-view mirror"], ["rear", "Rear scope"], ["card", "Note card"], ["names", "Galaxy names"], ["gas", "Folder gas"], ["gasp", "Folder gas+"], ["rings", "Hub rings"], ["orb", "Turning orbits"], ["read", "Readout"], ["lines", "Lines between hubs"], ["mini", "Overview map"], ["twinkle", "Twinkle"], ["posts", "Signposts"], ["dial", "Time dial"], ["turn", "Turning galaxies"], ["emo", "Emojis"], ["rel", "Relevance scores"], ["haze", "Star haze"]];
+const CKX_LABELS = [["mirror", "Rear-view mirror"], ["rear", "Rear scope"], ["card", "Note card"], ["names", "Galaxy names"], ["gas", "Folder gas"], ["gasp", "Folder gas+"], ["rings", "Hub rings"], ["orb", "Turning orbits"], ["read", "Readout"], ["lines", "Lines between hubs"], ["mini", "Overview map"], ["twinkle", "Twinkle"], ["posts", "Signposts"], ["dial", "Time dial"], ["turn", "Turning galaxies"], ["emo", "Emojis"], ["rel", "Relevance scores"], ["haze", "Star haze"], ["plinks", "Every property link"]];
 const ckLook = (P, T) => { const dx = T[0] - P[0], dy = T[1] - P[1], dz = T[2] - P[2]; return [Math.atan2(dx, dz), Math.atan2(dy, Math.hypot(dx, dz))]; };
 const ckCol = lv => lv >= 3 ? GRAD[lv][0] : lv === 2 ? "#9fc0d8" : "#7a8494";
 function ckCentre(){ if (sel >= 0 && vis[sel]) return sel; let b = -1; for (let i = 0; i < n; i++) if (vis[i] && (b < 0 || N[i].score > N[b].score)) b = i; return b; }
@@ -8319,13 +8323,16 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
         posts: "Signposts toward the biggest hubs this note links to, with how far they are.", dial: "A dial showing when this note's links were made, month by month.", mini: "A small map of the whole sky in the corner, with you on it.",
         card: "A card along the bottom with the note you're at: its level, score and what to do next.", mirror: "A rear-view mirror in place of the note card: what's behind you.", frame: "The canopy's struts, as if you're sitting in the cockpit.",
         names: "Galaxy names, out in the sky.", gas: "Each folder's galaxy glows in its own color.", gasp: "A stronger, wider folder glow.", orb: "A slow dashed orbit turning round each big hub.", lines: "Faint lines between the big hubs (Level 4 and up).",
-        twinkle: "Now and then a star twinkles.", turn: "The galaxies slowly turn.", haze: "A soft haze of starlight behind everything.", emo: "Each note's emoji in place of its dot." };
+        twinkle: "Now and then a star twinkles.", turn: "The galaxies slowly turn.", haze: "A soft haze of starlight behind everything.", emo: "Each note's emoji in place of its dot.",
+        plinks: "Galaxies grow along every link in a note's properties (author, class, source…), not just the text, up and related. Every link already counts toward a note's level, so on this, a hub gathers the notes that made it one." };
       RELHELP = QH.rel; const grp = (title, keys) => { fa.createDiv({ cls: "ckmh", text: title }); const grid = fa.createDiv({ cls: "ckxgrid" });
         for (const k_ of keys) { const lab = k_ === "frame" ? "Cockpit frame" : (CKX_LABELS.find(q => q[0] === k_) || [k_, k_])[1], l_ = grid.createEl("label", { cls: "mini lcemo" }), c_ = l_.createEl("input", { type: "checkbox" });
           c_.checked = k_ === "frame" ? CKFRAME : !!CKX[k_]; l_.createEl("i", { cls: "sw" }); l_.createSpan({ text: lab }); qHelp(l_, QH[k_]);
-          c_.onchange = () => { if (k_ === "frame") { CKFRAME = c_.checked; save("iv-ckframe", CKFRAME); return; } CKX = { ...CKX, [k_]: c_.checked }; save("iv-ckx", CKX); if (k_ === "turn") CKSF.ver = -1; if (k_ === "emo" && c_.checked && !EMOI) void loadEmo(); }; } };
+          c_.onchange = () => { if (k_ === "frame") { CKFRAME = c_.checked; save("iv-ckframe", CKFRAME); return; } CKX = { ...CKX, [k_]: c_.checked }; save("iv-ckx", CKX); if (k_ === "turn") CKSF.ver = -1; if (k_ === "emo" && c_.checked && !EMOI) void loadEmo();
+            if (k_ === "plinks") { buildSADJ(c_.checked); starsDirty = true; glowKey = ""; s3dVer = -1; CKSF.ver = -1; CK.sfIn = false; relayout(false); if (CK.on) ckBuild(CK.c); } }; } };
       grp("HUD artifacts", ["rings", "read", "posts", "dial", "mini", "card", "rear", "mirror", "frame"]);   /* Relevance scores follows Display → HUD links now (0.8.309) */
       grp("Cosmotic elements", ["names", "gas", "gasp", "orb", "lines", "twinkle", "turn", "haze", "emo"]);
+      grp("Galaxies", ["plinks"]);
       for (const x of EXTS) if (x.shipMenu) { let grid = null; const tog = (lab, get, set, tip) => { if (!grid) { fa.createDiv({ cls: "ckmh", text: x.name }); grid = fa.createDiv({ cls: "ckxgrid" }); }   /* an extension's switches, under its name (0.9.147) */
         const l_ = grid.createEl("label", { cls: "mini lcemo" }), c_ = l_.createEl("input", { type: "checkbox" }); c_.checked = get(); l_.createEl("i", { cls: "sw" }); l_.createSpan({ text: lab }); if (tip) qHelp(l_, tip); c_.onchange = () => set(c_.checked); };
         try { x.shipMenu({ el: fa, tog }); } catch (err) { console.error("Maps of the Ideaverse: extension shipMenu", err); } } }
