@@ -1,8 +1,6 @@
 import { BaseQ, NeedThis, Unsupported } from "./baseq.js";
 import { Component, FuzzySuggestModal, ItemView, MarkdownRenderer, MarkdownView, Modal, Notice, Platform, TFile, TFolder, normalizePath } from "obsidian";
-
-/** Pick a folder in the vault, or type a new one (resolves null if closed without choosing). */
-const SAVED_NAME = "Maps of the Ideaverse - saved views.json";
+import { savedFolder, setSavedFolder } from "./savedfile.js";
 
 // Arena (0.8.41): pick a note for an empty slot, from the notes on the map
 export class NotePicker extends FuzzySuggestModal {
@@ -20,7 +18,7 @@ export class FolderPicker extends FuzzySuggestModal {
     this.setInstructions([{ command: "↵", purpose: "choose" }, { command: "esc", purpose: "cancel" }]);
   }
   onOpen() { super.onOpen(); if (this.noNote) return;
-    const note = createDiv({ cls: "ivm-pick-note", text: "You can change this later in Settings → Maps of the Ideaverse → Saved views and tours." });
+    const note = createDiv({ cls: "ivm-pick-note", text: "You can change this later in Settings → Maps of the Ideaverse → Saved views folder." });
     const box = this.inputEl.closest(".prompt-input-container") || this.inputEl.parentElement; box.after(note); }
   getItems() { return this.app.vault.getAllLoadedFiles().filter(f => f instanceof TFolder); }
   getItemText(f) { return f.create ? `+ New folder: ${f.create}` : f.isRoot() ? "/ (vault root)" : f.path; }
@@ -35,6 +33,7 @@ export class FolderPicker extends FuzzySuggestModal {
 import { UI, buildUI } from "./ui.js";
 import { mountMap } from "./mapApp.js";
 import { spotInfo, spotRender, spotSub } from "./spot.js";
+import { isTag } from "./scan.js";
 import { PLANET_IMG } from "./planet.js";
 import { CREATOR_IMG } from "./creator.js";
 
@@ -53,7 +52,7 @@ export class MapView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
-    this.map = null;
+    this.map = null; this.loadingMap = true;   // until it's drawn, or there turns out to be nothing to draw
     this.noteLeaf = null;   // where notes open from the map: one tab beside it, reused
     this.navigation = false;   // a note opened "here" (the quick switcher, ⌘D) never replaces the map itself
   }
@@ -112,24 +111,19 @@ export class MapView extends ItemView {
   async onClose() { this.unmount(); }
 
   unmount() {
-    if (this.map) { this.map.destroy(); this.map = null; }
+    if (this.map) { this.kept = this.map.recording(); this.map.destroy(); this.map = null; }   // kept: a tour being recorded, for the map that comes next
     if (this.mapEvents) { this.removeChild(this.mapEvents); this.mapEvents = null; }   // drops the map's window and document listeners
     this.contentEl.empty();
   }
 
   async reload() {
-    this.unmount();
-    this.map = await mountInto(this, this.contentEl, { isActive: () => this.app.workspace.getActiveViewOfType(MapView) === this, openNote: (p, t, b) => this.openNote(p, t, b), remount: () => { window.setTimeout(() => { void this.reload(); }, 0); } });
+    this.unmount(); this.loadingMap = true;
+    try { this.map = await mountInto(this, this.contentEl, { isActive: () => this.app.workspace.getActiveViewOfType(MapView) === this, openNote: (p, t, b) => this.openNote(p, t, b), remount: () => { window.setTimeout(() => { void this.reload(); }, 0); } }); }
+    finally { this.loadingMap = false; }
+    if (this.map && this.kept) this.map.recording(this.kept);
   }
 
   showStale(c) { const b = this.staleBtn; if (!b) return; b.hidden = false; const t = `${c || "Some"} notes changed · rescan`; b.setAttribute("aria-label", t); b.title = t; const n = b.querySelector(".tbadge"); if (n) n.setText(String(c || "")); }
-
-  /** Where the saved views and tours file lives (null until a folder is picked). */
-  savedPath() {
-    const dir = this.plugin.settings.viewsFolder; if (!dir) return null;
-    const d = dir === "/" ? "" : normalizePath(dir);
-    return normalizePath(d ? `${d}/${SAVED_NAME}` : SAVED_NAME);
-  }
 
   openNote(path, newTab, background) { this.plugin.ownOpenT = Date.now(); this.noteLeaf = openBeside(this.app, this.leaf, this.noteLeaf, path, newTab, background); }
 }
@@ -181,10 +175,6 @@ export async function mountInto(owner, el, opts) {
   owner.staleBtn = stale;
   if (owner.mapEvents) owner.removeChild(owner.mapEvents);
   const events = owner.mapEvents = owner.addChild(new Component());
-  const savedPath = () => {
-    const dir = plugin.settings.viewsFolder; if (!dir) return null;
-    const d = dir === "/" ? "" : normalizePath(dir);
-    return normalizePath(d ? `${d}/${SAVED_NAME}` : SAVED_NAME); };
   const map = mountMap(root, D, {
     store: opts.store || plugin.store,
     embed: !!opts.embed,
@@ -202,7 +192,10 @@ export async function mountInto(owner, el, opts) {
     frontmatter: (path) => { const f = app.vault.getAbstractFileByPath(path); return f instanceof TFile ? (app.metadataCache.getFileCache(f)?.frontmatter || null) : null; },
     resource: (link, from) => { if (!link) return null; const f = app.metadataCache.getFirstLinkpathDest(link, from || "") || app.vault.getAbstractFileByPath(normalizePath(link)); return f instanceof TFile ? app.vault.getResourcePath(f) : null; },
     // Show the way home: the note it heads for by default (Settings), if one is set
-    wayHome: () => plugin.settings.wayHome || (plugin.settings.homeNotes || [])[0] || "",
+    wayHome: () => plugin.settings.wayHome || (plugin.settings.homeNotes || []).find(h => !isTag(h)) || "",
+    // status tags: last tag levels (🟥, done) that nested-tag groups fold into the tag above them
+    statusTags: () => plugin.settings.statusTags || [],
+    tagEmojis: () => plugin.settings.tagEmojis === true,   // a note takes the emoji in its tags
     // filter by a base's view: every base in the vault with its views, and the notes a view holds (read from the .base file; see baseq.js)
     baseList: async () => { const q = plugin.baseQ || (plugin.baseQ = new BaseQ(app)); const list = q.listBases();
       for (const b of list) { const r = await q.readBase(b.path); b.err = r ? r.err || null : "the file"; b.views = r ? r.views.map(v => ({ name: v.name, type: v.type, err: v.err, ctx: v.ctx })) : []; } return list; },
@@ -214,27 +207,11 @@ export async function mountInto(owner, el, opts) {
       if (!path) { const f = app.vault.getFiles().find(x => x.extension === "base" && x.basename.toLowerCase() === "recents"); path = f ? f.path : ""; }
       if (!path) return { err: "Pick a base for emoji labels in Settings" };
       try { const r = await q.column(path, st.emojiCol || ""); return r.err ? { err: r.err, path } : { map: r.map, path, col: r.col }; } catch (e) { return { err: String(e && e.message || e), path }; } },
-    // the views file's folder is a plugin setting, which another device may not have:
-    // with no folder set, adopt the folder of a views file already in the vault (the newest, if there are several)
-    savedFolder: () => { const st = plugin.settings; if (!st.viewsFolder) { const fs = app.vault.getFiles().filter(f => f.name === SAVED_NAME).sort((a, b) => b.stat.mtime - a.stat.mtime);
-        if (fs.length) { st.viewsFolder = fs[0].parent && fs[0].parent.path !== "/" ? fs[0].parent.path : "/"; void plugin.saveSettings(); } }
-      return st.viewsFolder || null; },
-    // the file changing under us (a sync from another device, or an edit): hand its text over, skipping our own writes
-    onSavedChange: cb => { const h = async f => { if (!(f instanceof TFile) || f.name !== SAVED_NAME) return; if (!plugin.settings.viewsFolder) { plugin.settings.viewsFolder = f.parent && f.parent.path !== "/" ? f.parent.path : "/"; await plugin.saveSettings(); }
-        if (f.path !== savedPath()) return; const t = await app.vault.read(f); if (t === plugin.lastSavedText) return; cb(t); };
-      events.registerEvent(app.vault.on("modify", h)); events.registerEvent(app.vault.on("create", h)); },
+    saved: plugin.saved, savedFolder: () => savedFolder(plugin),
     pickSavedFolder: async () => {
       const dir = await new Promise(res => new FolderPicker(app, res).open());
       if (!dir) return null;
-      plugin.settings.viewsFolder = dir; await plugin.saveSettings(); return dir; },
-    readSaved: async () => { const f = app.vault.getAbstractFileByPath(savedPath()); return f instanceof TFile ? await app.vault.read(f) : null; },
-    writeSaved: async text => { if (opts.embed) return null;   // a map embedded in a note reads the views file, never writes it
-      const path = savedPath(); if (!path) return null;
-      const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-      if (dir && !app.vault.getAbstractFileByPath(dir)) await app.vault.createFolder(dir);
-      const f = app.vault.getAbstractFileByPath(path);
-      plugin.lastSavedText = text; if (f instanceof TFile) await app.vault.process(f, () => text); else await app.vault.create(path, text);
-      return path; },
+      await setSavedFolder(plugin, dir, true); return dir; },
     // Capture: a picture or clip saved where the vault keeps attachments (Settings → Files and links), then opened on request
     saveCapture: async (name, buf) => {
       const path = await app.fileManager.getAvailablePathForAttachment(name, (app.workspace.getActiveFile() || {}).path || "");

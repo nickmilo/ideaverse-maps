@@ -218,6 +218,10 @@ export class BaseQ {
         r.views.push({ i, name: v.name || `View ${i + 1}`, type: v.type || "table", err, ctx, run: err ? null : { baseF, vf, formulas, fparsed } }); } }
     else r.err = y.err;
     this.cache.set(key, r); return r; }
+  /** The columns column() can read from a base: its formulas, then the properties its views show or it names. file.* isn't among them, and note.tags is tags. null when the base can't be read. */
+  async columns(path){ const r = await this.readBase(path); if (!r || r.err) return null; const y = r.yaml || {};
+    const props = [...(y.views || []).flatMap(v => (v && v.order) || []), ...Object.keys(y.properties || {})].map(String).filter(c => !/^(file|formula)\./.test(c)).map(c => c.replace(/^note\./, ""));
+    return [...new Set([...Object.keys(y.formulas || {}).map(k => "formula." + k), ...props])]; }
   /** One column of a base for every file, as text: {map: {path: text}, col} or {err}. col: "formula.✨", "✨" or a property; empty means the first view's first column. */
   async column(path, col){ const r = await this.readBase(path); if (!r) return { err: "the base isn't in this vault" }; if (r.err) return { err: r.err };
     const y = r.yaml || {}, formulas = y.formulas || {}, fparsed = {}; let c = String(col || (((y.views || [])[0] || {}).order || [])[0] || ""); if (!c) return { err: "no column to read" };

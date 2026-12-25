@@ -1,8 +1,9 @@
 /* Maps of the Ideaverse: the map itself. Ported from the standalone HTML map (index.html) with its logic intact:
    the page's code runs inside the plugin's view, scoped to `root`, with Obsidian handling storage, events and notes. */
 import { Menu, Notice, Platform, sanitizeHTMLToDom, setIcon } from "obsidian";
-import { parseDay } from "./scan.js";
-import { LEAD_EMO, LINKHELP, LVGRAD, setCover } from "./spot.js";
+import { foldStatus, hasTag, isTag, parseDay, statusSet } from "./scan.js";
+import { LEAD_EMO, emojiRules, noteEmoji } from "./emoji.js";
+import { LINKHELP, LVGRAD, setCover } from "./spot.js";
 import { MK_CLASSIC, MK_DEFAULT, mkDefs, mkRender, mkSvg, mkValid } from "./mark.js";
 
 export const VIEWS_ON = ["cockpit", "kandinsky", "arena", "compass", "emergence", "spacetime", "gravity", "stars", "sense", "chord", "quincunx", "shelf", "tree", "treemap", "skyline", "planet", "lincal", "spiral", "lifeline", "posters", "builder", "graph", "mosaic", "people", "ideaverse"];   // Space-Time, the domes and Chord are reached through ⋯ → Experimental; ARC stays in the lab
@@ -108,9 +109,9 @@ const setEmoOn = (v, on) => { EMON = { ...EMON, [ekey(v)]: !!on }; save("iv-emon
 // the maps where an emoji reads well in place of a dot (0.7.60); not where notes are boxes, tiles or books (Treemap, Mosaic, Bookshelf, Skyline), cards (Base Builder, Posters) or Corona's sphere (Chord, Corona and Tesla are one map, "chord", in three shapes)
 const EMOK = new Set(["lincal", "emergence", "spacetime", "sense", "gravity", "stars", "graph", "ideaverse", "chord", "spiral", "lifeline", "tree"]);
 const emoAny = () => Object.keys(EMON).some(k_ => EMON[k_] === true);
-// Display → Assign emojis (0.7.57): folder → emoji, kept with your saved views; a note takes the emoji of its deepest folder that has one,
-// and only a note with none falls back to the base column (Settings → Emoji labels)
-let EMOF = (() => { const o = pref("iv-emofold", null); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; })();
+// Settings → Tags and emojis → Folder and tag emojis: folder or #tag → emoji, kept with your saved views. noteEmoji in emoji.js says which one a note takes
+const emos = o => Object.assign(Object.create(null), o);   // any folder name (no prototype)
+let EMOF = emos(host.saved ? host.saved.get().emojis : {});
 let EMOI = null;   // note index → its emoji
 /* collection links on the map (0.8.296): a picked note's collections (Concepts, Things…) draw as coral links,
    as the editors color them; Display → Collection links. They're drawn only, never counted: scores, levels and layouts don't change */
@@ -121,11 +122,12 @@ const CIDX = new Map(); N.forEach((d, i) => { if (d.archive) return; const k_ = 
 const collOf = (i, any) => { if (!(COLLON || any) || i < 0) return []; const r_ = []; for (const c of N[i].collections || []) { const j = CIDX.get(String(c).replace(/^\[\[|\]\]$/g, "").split("/").pop().toLowerCase()); if (j != null && j !== i && !r_.includes(j)) r_.push(j); } return r_; };
 let COLLS = { i: -2, s: new Set() }; const collSet = i => { if (COLLS.i !== i) COLLS = { i, s: new Set(collOf(i, true)) }; return COLLS.s; };
 let VISV = 0, RECCK = true;   // bumps whenever what shows changes (Recent caches by it)
-const emoBuild = () => { const has = Object.keys(EMOF).length > 0;
-  EMOI = N.map(d => { const m0 = LEAD_EMO.exec(String(d.title || "")); if (m0) return m0[1];   /* an emoji leading the file name wins (0.9.102) */ if (has) { let q = d.path; while (q.includes("/")) { q = q.slice(0, q.lastIndexOf("/")); if (EMOF[q]) return EMOF[q]; } } return EMO ? EMO.get(d.path) : undefined; }); };
+const EMOWN = !!(host.tagEmojis && host.tagEmojis()), EMOST = statusSet(host.statusTags ? host.statusTags() : []);   // Settings → Emojis from tags, and the status levels it skips
+const emoSet = () => EMOWN || Object.keys(EMOF).length > 0;   // there are emojis without a base
+const emoBuild = () => { const by = { rules: emojiRules(EMOF), own: EMOWN, status: EMOST, base: EMO }; EMOI = N.map(d => noteEmoji(d, by) || undefined); };
 emoBuild();
-const loadEmo = async () => { if (!host.emojis) return Object.keys(EMOF).length ? "" : "Emoji labels need a newer Obsidian"; if (emoBusy) return emoBusy; emoBusy = (async () => { const r = await host.emojis(); emoBusy = null;
-  if (r.err) { EMO = null; emoBuild(); return Object.keys(EMOF).length ? "" : `Couldn't read emojis: ${r.err}`; } EMO = new Map(Object.entries(r.map)); emoBuild(); return ""; })(); return emoBusy; };
+const loadEmo = async () => { if (!host.emojis) return emoSet() ? "" : "Emoji labels need a newer Obsidian"; if (emoBusy) return emoBusy; emoBusy = (async () => { const r = await host.emojis(); emoBusy = null;
+  if (r.err) { EMO = null; emoBuild(); return emoSet() ? "" : `Couldn't read emojis: ${r.err}`; } EMO = new Map(Object.entries(r.map)); emoBuild(); return ""; })(); return emoBusy; };
 // Linear Calendar with Show emojis: a note's emoji takes the place of its dot, bigger the higher its level; notes with no emoji keep their dot
 // where emojis replace dots: Linear Calendar (its own switch) and Emergence with Space-Time (theirs, 0.7.56)
 const emoOK = () => EMOK.has(view) && !(view === "chord" && CSPH === "out") && !DOME[view];
@@ -248,13 +250,17 @@ const XA = new Float32Array(n), XT = new Float32Array(n), X = new Float32Array(n
 
 // ---------- ACE layout: columns sized by sqrt(count); subfolders split each column per level band ----------
 let aceArc = null;   // Gravity's ACE clock, rebuilt when the columns change
+const ROOTCOL = 5;   // more vault-root notes than this get a Root column
 let cols = [], lanes = pref("iv-lanes", "spread"), subOrder = pref("iv-suborder", "az");
 const subCmp = (p,q) => subOrder === "az" ? p[0].split("/").pop().localeCompare(q[0].split("/").pop(), undefined, {sensitivity:"base"}) : q[1].length - p[1].length;
 function layoutACE(){
   const AC = FOLD.filter(a => folders.includes(a));   // ACE folders first, then any others A–Z
+  // a few vault-root notes (Home Base) sit centered; more than that, and the root gets its own column at the end, in one lane, so they don't pile onto another folder's column
+  { let k = 0; for (let i = 0; i < n && k <= ROOTCOL; i++) if (vis[i] && N[i].ace === "(root)") k++; if (k > ROOTCOL) AC.push("(root)"); }
   const groups = {}; for (const a of AC) groups[a] = {};
   for (let i=0;i<n;i++) { if (!vis[i]) continue; const d = N[i];
     if (!groups[d.ace]) { XA[i] = WW/2 + (hash(d.path,13)-.5)*40; continue; }   // vault-root notes (Home Base) sit centered
+    if (d.ace === "(root)") { (groups[d.ace]["(root)"] ||= []).push(i); continue; }
     (groups[d.ace][d.sub] ||= []).push(i); }
   for (let q = AC.length-1; q >= 0; q--) if (!Object.keys(groups[AC[q]]).length) { delete groups[AC[q]]; AC.splice(q, 1); }   // drop columns a filter left empty
   const GAP_X = 60, MINW = 140;
@@ -372,7 +378,7 @@ layoutY();
 
 // ---------- Time layout: [No date] [Before start] [start → Full scale from, compressed] [Full scale from → today] ----------
 const ND = [0,110], COMP = 0.2;     // a compressed year is a fifth of a full-scale year
-let X0T = 170, ER = null, AR = null, AFW = 0;   // AR: the "After <end>" strip at the right           // ER: the "Before <start>" strip, when any note is older than the timeline's start
+let X0T = 170, ER = null, AR = null, AFW = 0, ARLATER = false;   // AR: the "After <end>" strip at the right           // ER: the "Before <start>" strip, when any note is older than the timeline's start
 let TF = 0, TS = 0, UT = 1;
 const units = v => v < TS ? (v - TF)/YEAR*COMP : (TS - TF)/YEAR*COMP + (v - TS)/YEAR;
 const xTime = v => X0T + units(v)/UT * (WW - X0T - AFW);
@@ -397,8 +403,8 @@ function layoutTime(){ const WIN = winTL();
   let tmin = Infinity; for (let i=0;i<n;i++) if (TV[i] < tmin && (vis[i] || !(yrOn() || (WIN && !YRALL)))) tmin = TV[i];
   ER = tmin < TF ? [140, 300] : null; X0T = ER ? 340 : 170;
   const TE = WIN ? winEnd() : yrv(curV()) && YR1 < NOW_Y ? Date.UTC(YR1 + 1, 0, 1) : T1; UT = WIN ? Math.max(units(TE), 1e-9) : Math.max(units(TE), .5);
-  let tmax = -Infinity; if (TE < T1) for (let i=0;i<n;i++) if (vis[i] && TV[i] >= TE && TV[i] > tmax) tmax = TV[i];
-  AR = isFinite(tmax) ? [WW - 160, WW] : null; AFW = AR ? 190 : 0;
+  let tmax = -Infinity; for (let i=0;i<n;i++) if (vis[i] && TV[i] >= TE && TV[i] > tmax) tmax = TV[i];   // with the years at their end, notes dated after the timeline (a future start date) get the strip too, not a spot off the map
+  AR = isFinite(tmax) ? [WW - 160, WW] : null; AFW = AR ? 190 : 0; ARLATER = TE >= T1;
   const d1 = dayFull();
   for (let i=0;i<n;i++) { const j = hash(N[i].path, 13);
     if (isNaN(TV[i])) XT[i] = ND[0] + 8 + j*(ND[1]-ND[0]-16);
@@ -483,7 +489,7 @@ function layoutSpace(){
   for (const r of ROWS) { r.c0 = c + (c ? g : 0); c += r.n/total; r.c1 = c - (c < .999 ? g : 0); }
   for (let i=0;i<n;i++) { const r = at.get(rowKey(i)) || ROWS[0]; YST[i] = r ? r.y0 + (YE[i]/WH)*(r.y1 - r.y0) : YE[i]; YSC[i] = r ? r.c0 + (YE[i]/WH)*(r.c1 - r.c0) : .5; }
 }
-const rowName = k => k === "\u0000arch" ? "Archive" : k === "\u0000root" ? "Root" : k === "+" ? "+" : ACE_SYM[k] ? ACE_SYM[k][0] + " " + ACE_SYM[k][1].replace(/[()]/g, "") : k;
+const rowName = k => k === "\u0000arch" ? "Archive" : k === "\u0000root" || k === "(root)" ? "Root" : k === "+" ? "+" : ACE_SYM[k] ? ACE_SYM[k][0] + " " + ACE_SYM[k][1].replace(/[()]/g, "") : k;
 
 // ---------- hit-test grid ----------
 const CELL = 24; let grid = new Map();
@@ -1263,7 +1269,9 @@ let tmBy = pref("iv-tmby", "folders") === "tags" ? "tags" : "folders", TMOFF = n
 const tmTagsOn = () => tmBy === "tags" && HASTAGS;
 // Bookshelf and Chord by tags: show nested tags too (Bookshelf: a labelled run per nested tag; Chord: an arc per nested tag, grouped by family)
 let TAGNEST = pref("iv-tagnest", false) === true;
-function tmTag(i){ const ts = N[i].tags; if (!ts || !ts.length) return TMOFF.has("") ? null : ""; for (const t of ts) if (!TMOFF.has(t.split("/")[0].toLowerCase())) return t; return null; }
+// Status tags (Settings): a last level like 🟥 folds into the tag above it, so #input/video/🟥 groups with #input/video when tags are nested
+const STAG = statusSet(host.statusTags ? host.statusTags() : []);
+function tmTag(i){ const ts = N[i].tags; if (!ts || !ts.length) return TMOFF.has("") ? null : ""; for (const t of ts) if (!TMOFF.has(t.split("/")[0].toLowerCase())) return STAG.size ? foldStatus(t, STAG) : t; return null; }
 tagHide = { on: () => { if (!HASTAGS || !TMOFF.size) return false; try { const v = curV(); return (v === "treemap" && tmBy === "tags") || (v === "shelf" && shelfSort === "tag") || (v === "chord" && chordBy === "tags"); } catch (e) { return false; /* still starting up */ } }, hid: i => tmTag(i) == null };
 const tagOf = i => tmTag(i) || "", tagTop = i => tagOf(i).split("/")[0], tagSub = i => tagOf(i).split("/")[1] || "";
 let chordBy = ["time", "tags"].includes(pref("iv-chordby", "folders")) && (pref("iv-chordby", "folders") !== "tags" || HASTAGS) ? pref("iv-chordby", "folders") : "folders";   // Chord, Corona and Tesla: arcs by folder, or by year (clockwise from 12 o'clock)
@@ -2781,7 +2789,7 @@ function ckSFDraw(g, W, VH, cx, cy, F, font){ const sf = ckSF(), dpr = win.devic
   const cyw = Math.cos(CK.yaw), syw = Math.sin(CK.yaw), cp = Math.cos(CK.pitch), sp = Math.sin(CK.pitch), [X0, Y0, Z0] = CK.P;
   /* the star under the pointer (0.8.98): only when the pointer has rested, the ship isn't racing and nothing else is under it; within 9 px */
   const hm = CK.mouse && !CK.drag && !CK.auto && Math.abs(CK.v) < 500 && win.performance.now() - CK.mouseT > 140 && CK.hovS < 0 && !CK.mouseOnPanel ? CK.mouse : null; let hb = 81, hi = -1, hp = null;
-  /* emojis (0.8.102): a note with an emoji (Display → Assign emojis, or the base column) shows it in place of its star once it's near enough to read */
+  /* emojis (0.8.102): a note with an emoji (a folder emoji, or the base column) shows it in place of its star once it's near enough to read */
   const emoL = CKX.emo && EMOI ? [] : null;
   const TLp = senseT != null, tnow = performance.now(), flash = [];   /* the Timelapse in the Starship (0.8.348): only the notes made by the date show; each new one flares as it's born */
   for (let i = 0; i < n; i++) { if (!vis[i] || (TLp && !born(i) && i !== ck)) continue; const dx = P[3 * i] - X0, dy = P[3 * i + 1] - Y0, dz = P[3 * i + 2] - Z0, xc = cyw * dx - syw * dz, z1 = syw * dx + cyw * dz, yc = cp * dy - sp * z1, zc = sp * dy + cp * z1;
@@ -4775,7 +4783,7 @@ function rad(i){ if (emoAt(i)) return emoSize(i) * .45; if (view === "lincal") r
 let BACON = pref("iv-bacon", false) === true, BACTO = pref("iv-bacto", null), BACCURVE = pref("iv-baccurve", false) === true;   // BACTO: the path of the note to find the way to (null: Home)
 const BAC = { key: "", par: null, to: -1 };
 function baconHome(){ let r = -1, b = -1;
-  // Settings → Show the way home: a note named there (or its path) comes first
+  // Settings → Way home note: a note named there (or its path) comes first
   { const w = (host.wayHome ? host.wayHome() : "").trim().toLowerCase().replace(/\.md$/, ""); if (w) { const i = N.findIndex(d => d.title.toLowerCase() === w || d.path.toLowerCase().replace(/\.md$/, "") === w); if (i >= 0 && vis[i]) return i; } } for (let i=0;i<n;i++) if (vis[i] && N[i].home && !ARCH[i]) { const d = out[i].length + inn[i].length; if (d > b) { b = d; r = i; } }
   if (r < 0) for (let i=0;i<n;i++) if (vis[i] && !ARCH[i] && (r < 0 || byRank(i, r) < 0)) r = i; return r; }
 function baconTarget(){ if (BACTO) { const i = N.findIndex(d => d.path === BACTO); if (i >= 0 && vis[i]) return i; } return baconHome(); }
@@ -4864,7 +4872,7 @@ function render(){
       for (const L of LEVELS) { const b = bandY[L.lv], y0 = sy(b.y0), y1 = sy(b.y1); if (y1 < 0 || y0 > H) continue;
         c.bands[L.lv].forEach((s, j) => { const a = sx(s.x0), e = sx(s.x1); if (e < 0 || a > W) return;
           if (j) { ctx.strokeStyle = css.line; ctx.globalAlpha = .6; ctx.beginPath(); ctx.moveTo(Math.round(a)+.5, y0); ctx.lineTo(Math.round(a)+.5, y1); ctx.stroke(); ctx.globalAlpha = 1; }
-          if (e - a > 56) { ctx.font = `500 10px ${css.mono}`; ctx.fillStyle = css.muted; ctx.textBaseline = "top";
+          if (e - a > 56 && s.name !== "(root)") { ctx.font = `500 10px ${css.mono}`; ctx.fillStyle = css.muted; ctx.textBaseline = "top";
             const nm = s.name.split("/").pop(), lbl = ctx.measureText(nm).width > e-a-8 ? nm.slice(0, Math.max(3, Math.floor((e-a-8)/6.5)))+"…" : nm;
             ctx.fillText(lbl, a+4, Math.max(y0+3, 4)); ctx.textBaseline = "alphabetic"; }
         });
@@ -5085,7 +5093,7 @@ function gravityLabels(){
   if (mode === "time") {
     at("No date", ND[1]/2, `500 11px ${css.mono}`, css.muted, 1.06);
     if (ER) at(winTL() ? "Earlier" : `Before ${fromY}`, (ER[0] + ER[1])/2, `500 11px ${css.mono}`, css.muted, 1.06);
-    if (AR) at(winTL() ? "Later" : `After ${YR1}`, (AR[0] + AR[1])/2, `500 11px ${css.mono}`, css.muted, 1.06);
+    if (AR) at(winTL() || ARLATER ? "Later" : `After ${YR1}`, (AR[0] + AR[1])/2, `500 11px ${css.mono}`, css.muted, 1.06);
     const fw = k * dayFull() * 365 * GR / WW * aS();   // rough on-screen arc length of a full year
     for (let yr = fromY; yr <= yrEnd(); yr++) { const comp = yr < fullY; if (comp && yr % 5 && yr !== fromY) continue;
       const mid = xTime(Date.UTC(yr, comp ? 0 : 6, comp ? 1 : 1));
@@ -5095,7 +5103,7 @@ function gravityLabels(){
     let lastA = -9; for (const tk of propTicks()) { const a = angOf(xOfU(tk.u)); if (a - lastA < .09) continue; lastA = a;
       at(tk.label, xOfU(tk.u), tk.major ? `${css.dw} 15px ${css.display}` : `500 10.5px ${css.mono}`, tk.major ? css.ink : css.muted, 1.07); }
   } else for (const c of cols) {
-    const name = ACE_SYM[c.ace] ? ACE_SYM[c.ace][0] + " " + ACE_SYM[c.ace][1] : c.ace;
+    const name = ACE_SYM[c.ace] ? ACE_SYM[c.ace][0] + " " + ACE_SYM[c.ace][1] : c.ace === "(root)" ? "Root" : c.ace;
     at(name, (c.x0 + c.x1)/2, `${css.dw} 18px ${css.display}`, css.ink, 1.08); }
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
 }
@@ -5310,7 +5318,7 @@ function axisLabels(){
       const bx = sx(ER[0]) + 4, bt = winTL() ? "Earlier" : `Before ${fromY}`;
       if (strip(bt, bx)) compX = bx;
       else { ctx.font = small; ctx.lineWidth = 5; ctx.strokeStyle = css.bg; ctx.fillStyle = css.muted; ctx.strokeText(bt, bx, yTop + 16); ctx.fillText(bt, bx, yTop + 16); } }
-    if (AR && sx(AR[0]) < W - 30) put(winTL() ? "Later" : `After ${YR1}`, sx(AR[0]) + 4, small, css.muted);   /* the right-hand strip mirrors "Earlier" (0.9.17) */
+    if (AR && sx(AR[0]) < W - 30) put(winTL() || ARLATER ? "Later" : `After ${YR1}`, sx(AR[0]) + 4, small, css.muted);   /* the right-hand strip mirrors "Earlier" (0.9.17) */
     if (BYMT && CAPHID.size) { ctx.font = small; for (const [k_, h_] of CAPHID) { const x = sx(xTime(k_ + DAY/2)); if (x < 0 || x > W) continue; const t_ = `+${h_.toLocaleString()} more`; const w_ = ctx.measureText(t_).width; if (k * dayFull() < w_ + 6) continue; ctx.fillStyle = css.muted; ctx.globalAlpha = .75; ctx.fillText(t_, x - w_/2, yTop + 16); ctx.globalAlpha = 1; } }
     if (winTL()) { const tks = winTicks(); let lx = lastX; for (const tk of tks) { const x = sx(xTime(tk.t)) + 3; if (x > W || x < -80) continue; const f_ = tk.major ? `${css.dw} 16px ${css.display}` : small; ctx.font = f_; const w_ = ctx.measureText(tk.label).width; if (x < lx + 10) continue; put(tk.label, x, f_, tk.major ? css.ink : css.muted); lx = x + w_; } } else {
     const fw = k * dayFull() * 365, cw = fw * COMP;   // on-screen widths of a full and a compressed year
@@ -5357,7 +5365,7 @@ function axisLabels(){
       else nw = sw;
     } else {
       ctx.font = `${css.dw} 20px ${css.display}`;
-      let nm = c.ace; const room = x1 - x0 - 10;   // a narrow column shortens its name rather than running into the next one
+      let nm = c.ace === "(root)" ? "Root" : c.ace; const room = x1 - x0 - 10;   // a narrow column shortens its name rather than running into the next one
       if (ctx.measureText(nm).width > room) { while (nm.length > 1 && ctx.measureText(nm + "…").width > room) nm = nm.slice(0, -1); nm += "…"; }
       ctx.strokeText(nm, x0 + 4, y); ctx.fillText(nm, x0 + 4, y);
       nw = ctx.measureText(nm).width;
@@ -5584,7 +5592,7 @@ function drawHudLinks(){ HUDBOX = null; if (view === "cockpit") { hudPv(-1); ret
   if (HUDHOV >= 0 && LKHV && LKHV.isConnected && vis[HUDHOV]) { const q = LKHV.getBoundingClientRect(); ctx.save(); ctx.globalAlpha = .6; ctx.strokeStyle = css.accent || css.ink || "#ddd"; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(q.left - c.left + 2, q.top + q.height / 2 - c.top); ctx.lineTo(sx(X[HUDHOV]), sy(Y[HUDHOV])); ctx.stroke(); ctx.restore(); } }
 /* ---------- Recent (0.8.235): the notes changed most lately, newest first, in the upper right,
-   in the HUD's own style (the same gentle arc, a hairline border round it). About ten show; the wheel scrolls on to thirty. A note's emoji (Display → Assign emojis,
+   in the HUD's own style (the same gentle arc, a hairline border round it). About ten show; the wheel scrolls on to thirty. A note's emoji (a folder emoji,
    or the base column) leads its row, its age trails it. Click to open it as the primary note; the header tucks it away. Above the Links HUD when both are on */
 /* ---------- Recents (0.8.237): the notes changed most lately,
    newest first, behind a tab on the map's right edge, above the Links tab. It opens a small panel (a hairline border, its own scroll): each row its emoji
@@ -6734,7 +6742,7 @@ function goEmDome(m){ closePops(); DOME.emergence = true; save("iv-dome", DOME);
 // Emergence ▾: Main, Space-Time or Planetarium (stand inside, Level 5 overhead)
 POPS.push(['#vseg button[data-v="emergence"]', "#emerpop", "#vsegms"]);
 const syncEmd = () => root.querySelectorAll('input[name="emd"]').forEach(r => r.checked = view === "spacetime" ? r.value === "spacetime" : r.value === (DOME.emergence ? "dome" : EMCOVER ? "cover" : "flat"));
-// Emergence's gear: Show emojis, like Linear Calendar's (each note's emoji in place of its dot, bigger by level; Settings → Emoji labels says where they come from)
+// Emergence's gear: Show emojis, like Linear Calendar's (each note's emoji in place of its dot, bigger by level; Settings → Tags and emojis says where they come from)
 { const r = $("#emerpop").createEl("label", { cls: "mini lcemo ememo" }); const cb = r.createEl("input", { type: "checkbox" }); cb.checked = emoOn("emergence"); { const f0 = FUI.emosw; FUI.emosw = () => { if (f0) f0(); cb.checked = emoOn("emergence"); }; } r.createEl("i", { cls: "sw" }); r.createSpan({ text: "Show emojis" });
   const st = $("#emerpop").createDiv({ cls: "pn lcemost" });
   cb.onchange = async () => { setEmoOn("emergence", cb.checked); st.setText(""); if (cb.checked && !EMO) { const e_ = await loadEmo(); if (e_) st.setText(e_); } relayout(false); draw(); }; }
@@ -6893,8 +6901,8 @@ const LCUI = (() => { const c = $("#lcctl"); for (const el of [...c.children]) e
     t_ = win.setTimeout(() => { if (view === "lincal") morph(true, () => fitTarget()); }, commit ? 0 : 120); };
   a.oninput = b.oninput = () => upd(false); a.onchange = b.onchange = () => upd(true);
   for (const [el, d] of [[pv, -1], [nx, 1]]) el.onclick = e => { e.stopPropagation(); const [y0, y1] = lcClamp(); const sh_ = Math.max(y0 - LCR0, Math.min(y1 - LCR1, d)); LCR0 += sh_; LCR1 += sh_; save("iv-lcr0", LCR0); save("iv-lcr1", LCR1); syncLC(); if (view === "lincal") morph(true, () => fitTarget()); };
-  // Show emojis: each note's emoji from a base (Settings → Emoji labels; by default your Recents base's ✨ column), just left of its dot
-  { const r = c.createEl("label", { cls: "mini lcemo", attr: { title: "Each note's emoji from a base column (Settings → Emoji labels), beside its dot" } }); const cb = r.createEl("input", { type: "checkbox" }); cb.checked = emoOn("lincal"); { const f0 = FUI.emosw; FUI.emosw = () => { if (f0) f0(); cb.checked = emoOn("lincal"); }; } r.createEl("i", { cls: "sw" }); r.createSpan({ text: "Show emojis" });
+  // Show emojis: each note's emoji from a base (Settings → Tags and emojis; by default your Recents base's ✨ column), just left of its dot
+  { const r = c.createEl("label", { cls: "mini lcemo", attr: { title: "Each note's emoji from a base column (Settings → Tags and emojis), beside its dot" } }); const cb = r.createEl("input", { type: "checkbox" }); cb.checked = emoOn("lincal"); { const f0 = FUI.emosw; FUI.emosw = () => { if (f0) f0(); cb.checked = emoOn("lincal"); }; } r.createEl("i", { cls: "sw" }); r.createSpan({ text: "Show emojis" });
     const st = c.createDiv({ cls: "pn lcemost" });
     cb.onchange = async () => { setEmoOn("lincal", cb.checked); st.setText(""); if (cb.checked) { const e_ = await loadEmo(); if (e_) st.setText(e_); } draw(); }; }
   /* the year layer's switches (0.8.170) */
@@ -7518,28 +7526,25 @@ if (host.onMove) host.onMove((a, b) => liveMove(a, b));
 // ---------- saved views: the whole state of the map (view, axis, filters, focus, note, camera) under a name ----------
 // Kept in this browser; "Export file" writes ideaverse-views.js, which the page also reads from its folder (file over app).
 const VIEW_NAME = {cockpit:"Starfield", kandinsky:"Kandinsky", arena:"Arena", compass:"Compass", posters:"Posters", builder:"Base Builder", graph:"Obsidian", mosaic:"Mosaic", people:"People", ideaverse:"Ideaverse", planet:"Planet", quincunx:"Geometric", shelf:"Bookshelf", tree:"Tree", treemap:"Treemap", skyline:"Skyline", lincal:"Calendar", spiral:"Spiral", lifeline:"Lifeline", emergence:"Emergence", spacetime:"Space-Time", gravity:"Gravity", stars:"Starfield", sense:"Sensemakers", arc:"ARC", chord:"Chord"};
-let views = (() => { const base = [], local = pref("iv-views", null);
-  if (!Array.isArray(local)) return base.slice(); const names = new Set(local.map(v => v.name)); return [...local, ...base.filter(v => !names.has(v.name))]; })();
+if (host.saved) host.saved.seed();
+let { views, groups: vgroups, tours } = host.saved ? host.saved.get() : { views: [], groups: [], tours: [] };
 let curView = "";
 // your own groups of views, in your order; a view names its group in v.group, and one with none sits under the groups
-let vgroups = (() => { const g = pref("iv-vgroups", []); return Array.isArray(g) ? g.filter(x => x && typeof x.name === "string") : []; })();
-const saveGroups = () => { save("iv-vgroups", vgroups); writeSaved(); };
-// a first look at Saved: someone new gets one group, Base, with two views (Emergence and its Space-Time version), so the shape is clear.
-// They live in the plugin's own data only, never written to your views file until you change something; delete them and they stay gone.
-if (!views.length && !vgroups.length && !(host.savedFolder && host.savedFolder()) && pref("iv-vseeded", false) !== true) {
-  vgroups = [{ name: "Base", open: true }]; views = [{ name: "Emergence", view: "emergence", mode: "time", group: "Base" }, { name: "Emergence · Space-Time", view: "spacetime", mode: "time", group: "Base" }];
-  save("iv-vgroups", vgroups); save("iv-views", views); save("iv-vseeded", true); }
-// views and tours are kept in the plugin's data and, once a folder is picked, in a plain JSON file in the vault (the file wins on load)
-let writeT = 0;
-const savedJSON = () => JSON.stringify({ about: "Saved views and recorded tours from Maps of the Ideaverse", saved: new Date().toISOString().slice(0, 10), groups: vgroups, views, tours: typeof tours !== "undefined" ? tours : [], emojis: EMOF }, null, 1);
-function writeSaved(){ if (!host.writeSaved || !host.savedFolder()) return; win.clearTimeout(writeT); writeT = win.setTimeout(() => { void host.writeSaved(savedJSON()); }, 300); }
-async function ensureFolder(){ if (!host.savedFolder || host.savedFolder()) return true; const d = await host.pickSavedFolder(); syncFolderBtn(); return !!d; }
+const put = part => { if (host.saved) host.saved.put(part, pullSaved); }, saveGroups = () => put({ groups: vgroups }), saveViews = () => put({ views }), saveTours = () => put({ tours });
+/** The views changed outside this map: another map, another device, or the views file. What has the same name stays the same object,
+    so a rename, a drag or a tour under way goes on with it; the list redraws once a rename or a drag is over. */
+function pullSaved(){ const s = host.saved.get(), emo = JSON.stringify(s.emojis) !== JSON.stringify(EMOF);
+  const into = (was, now) => now.map(x => { const o = was.find(y => y.name === x.name); if (!o) return x; for (const k_ of Object.keys(o)) delete o[k_]; return Object.assign(o, x); });
+  views = into(views, s.views); vgroups = into(vgroups, s.groups); tours = into(tours, s.tours);
+  if (emo) { EMOF = emos(s.emojis); emoBuild(); RECKEY = ""; recSync(); draw(); }
+  const a = doc.activeElement; if (VDRAG || a && a.tagName === "INPUT" && $("#vlist").contains(a)) vLate = true; else renderViewList(); renderTourList(); syncFolderBtn(); }
+const hasFolder = () => !host.savedFolder || !!host.savedFolder();
+async function ensureFolder(){ if (hasFolder()) return true; const d = await host.pickSavedFolder(); syncFolderBtn(); return !!d; }
 // the footer: "Saved in" and a small pill with the folder (click to move it); before you pick one, the pill says Choose folder
 function syncFolderBtn(){ const b = $("#vexport"), d = host.savedFolder ? host.savedFolder() : null;
   if (!b.previousElementSibling || !b.previousElementSibling.classList.contains("vsavedin")) { const l = doc.createElement("span"); l.className = "vsavedin"; l.textContent = "Save the views file (.json) in"; b.before(l); }
   b.textContent = d ? (d === "/" ? "Vault root" : d.split("/").pop()) : "Choose folder"; b.removeAttribute("title"); b.removeAttribute("aria-label");
   b.setAttribute("aria-description", d ? `Saved in ${d === "/" ? "the vault root" : d}; click to move` : "Pick where saved views and tours are kept"); b.classList.add("vfpill"); }
-const saveViews = () => { save("iv-views", views); writeSaved(); };
 const modeName = m => m === "time" ? "Time" : m === "ace" ? "ACE" : AXES[m] ? AXES[m].name.replace(/ \(.*\)$/, "") : m;
 function viewSummary(v){
   const bits = [VIEW_NAME[v.view] || v.view, modeName(v.mode)];
@@ -7552,8 +7557,9 @@ function viewSummary(v){
   if (v.arch === false) bits.push("no archive");
   return bits.join(" · ");
 }
+const plain = o => JSON.parse(JSON.stringify(o));   // a copy that shares nothing with the map's own state
 function snapView(name){
-  return {name, view, mode, folders:[...folders], subsOff:[...subOff], arch:showArch, from:fromY, full:fullY, yr:[YR0, YR1], colls:[...colls], collMode, lanes, subOrder, links:showAll,
+  return plain({name, view, mode, folders:[...folders], subsOff:[...subOff], arch:showArch, from:fromY, full:fullY, yr:[YR0, YR1], colls:[...colls], collMode, lanes, subOrder, links:showAll,
     focus: focus >= 0 ? N[focus].path : null, fDir, fDepth, sel: sel >= 0 ? N[sel].path : null,
     tl: senseT != null ? {t: senseStepStart, step: senseStep} : null,   // where the time-lapse stands (null = all time)
     dome: domeOn() ? {yaw: +domeYaw.toFixed(3), pitch: +domePitch.toFixed(3)} : null,
@@ -7569,9 +7575,9 @@ function snapView(name){
     pst: view === "builder" || view === "posters" ? (P_ => ({ across: P_.across, lanes: P_.lanes, size: P_.size, height: P_.height, mosaic: !!P_.mosaic, con: !!P_.con, tl: !!P_.tl, conSel: P_.conSel, conMax: P_.conMax, rng: JSON.parse(JSON.stringify(P_.rng || {})), lhide: JSON.parse(JSON.stringify(P_.lhide || {})) }))(view === "builder" ? PSTB : PSTP) : null,
     /* the Holodeck (0.9.43): its tabs, primary and support notes, column width and sort */
     holo: holoOn() ? { tabs: TABS.map(t_ => ({ path: t_.path, pin: !!t_.pin })), p: EDS.left.path, s: !EDS.right.el.hidden ? EDS.right.path : null, tw: HOLOTW, sort: TSORT, man: [...TMAN] } : null,
-    cam: {cx: +((W/2 - tx)/k).toFixed(1), cy: +((H/2 - ty)/k).toFixed(1), k: +k.toFixed(4)}, saved: new Date().toISOString().slice(0,10)};
+    cam: {cx: +((W/2 - tx)/k).toFixed(1), cy: +((H/2 - ty)/k).toFixed(1), k: +k.toFixed(4)}, saved: new Date().toISOString().slice(0,10)});
 }
-function applySaved(v){
+function applySaved(v){ v = plain(v);   // the map goes on changing its filters; the saved view stays as it was saved
   if (typeof playing !== "undefined" && playing) setPlaying(false);
   closePops(); curView = v.name;
   if (["square", "hex", "mandala", "octa", "shells"].includes(v.geo)) { GEO = v.geo; save("iv-geo", GEO); }
@@ -7638,8 +7644,11 @@ function applySaved(v){
   renderViewList();
 }
 // Saved: like Filter's lists. Your groups fold open and shut; each view moves up or down within its group, or to another group; views in no group come last.
-let vNewGroup = false, VDRAG = null;
-function renderViewList(){
+// The lists can change under a rename, a drag or a button that is still up (Sync, another map), so each handler looks its view or group up again and does nothing if it's gone.
+let vNewGroup = false, VDRAG = null, vLate = false;   // vLate: they changed, and the list hasn't been redrawn
+const pullOut = (l, x) => { const i = l.indexOf(x); if (i < 0) return false; l.splice(i, 1); return true; };
+const swapIn = (l, a, b) => { const i = l.indexOf(a), j = l.indexOf(b); if (i < 0 || j < 0) return false; [l[i], l[j]] = [l[j], l[i]]; return true; };
+function renderViewList(){ vLate = false;
   const s_ = ($("#vq").value || "").trim().toLowerCase(), box = $("#vlist"); box.empty(); box.classList.add("blist", "vlist2");
   $("#vq").hidden = views.length < 8;
   const hit = v => !s_ || v.name.toLowerCase().includes(s_) || viewSummary(v).toLowerCase().includes(s_);
@@ -7650,58 +7659,59 @@ function renderViewList(){
   const clearDrop = () => box.querySelectorAll(".dropb,.dropa,.dropin").forEach(x => x.classList.remove("dropb", "dropa", "dropin"));
   const dragOK = e => { if (!VDRAG) return false; e.preventDefault(); e.stopPropagation(); if (e.dataTransfer) e.dataTransfer.dropEffect = "move"; return true; };
   const sure = (b, word, fn) => { if (b.dataset.ok) fn(); else { b.dataset.ok = 1; b.textContent = word; b.classList.add("warn"); } };
-  const row = (el, v) => { const i = views.indexOf(v), mates = views.filter(x => (x.group || "") === (v.group || "")), k_ = mates.indexOf(v);
+  const row = (el, v) => { const mates = views.filter(x => (x.group || "") === (v.group || "")), k_ = mates.indexOf(v);
     const r = el.createDiv({ cls: "vr" + (v.name === curView ? " cur" : "") });
     r.draggable = true; r.ondragstart = e => { VDRAG = { kind: "view", v }; if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", v.name); } r.classList.add("dragging"); };
-    r.ondragend = () => { VDRAG = null; r.classList.remove("dragging"); clearDrop(); };
+    r.ondragend = () => { VDRAG = null; r.classList.remove("dragging"); clearDrop(); if (vLate) renderViewList(); };
     r.ondragover = e => { if (!dragOK(e) || VDRAG.kind !== "view" || VDRAG.v === v) return; clearDrop(); const b_ = r.getBoundingClientRect(); r.classList.add(e.clientY < b_.top + b_.height/2 ? "dropb" : "dropa"); };
     r.ondragleave = () => r.classList.remove("dropb", "dropa");
     r.ondrop = e => { if (!dragOK(e) || VDRAG.kind !== "view" || VDRAG.v === v) { clearDrop(); return; } const m = VDRAG.v, after = r.classList.contains("dropa"); clearDrop();
-      views.splice(views.indexOf(m), 1); let t_ = views.indexOf(v) + (after ? 1 : 0); views.splice(t_, 0, m); if (v.group) m.group = v.group; else delete m.group; VDRAG = null; saveViews(); renderViewList(); };
+      if (!views.includes(v) || !pullOut(views, m)) { VDRAG = null; renderViewList(); return; } let t_ = views.indexOf(v) + (after ? 1 : 0); views.splice(t_, 0, m); if (v.group) m.group = v.group; else delete m.group; VDRAG = null; saveViews(); renderViewList(); };
     const go = r.createEl("button", { cls: "vgo", attr: { type: "button", "aria-description": viewSummary(v) } }); go.createEl("b", { text: v.name }); go.createSpan({ cls: "m", text: VIEW_NAME[v.view] || v.view || "" }); go.onclick = () => applySaved(views[views.indexOf(v)]);
-    const swap = d => { const o = mates[k_ + d]; if (!o) return; const a = views.indexOf(v), b_ = views.indexOf(o); [views[a], views[b_]] = [views[b_], views[a]]; saveViews(); renderViewList(); };
+    const swap = d => { const o = mates[k_ + d]; if (!o) return; if (swapIn(views, v, o)) saveViews(); renderViewList(); };
     const up = btn(r, "vup", "↑", "Move up", () => swap(-1)); up.disabled = k_ === 0; const dn = btn(r, "vdn", "↓", "Move down", () => swap(1)); dn.disabled = k_ === mates.length - 1;
     if (vgroups.length) { const sel_ = r.createEl("select", { cls: "vgsel", attr: { "aria-description": "Move to a group" } }); sel_.createEl("option", { text: "No group", value: "" });
       for (const g of vgroups) sel_.createEl("option", { text: g.name, value: g.name }); sel_.value = v.group || "";
-      sel_.onclick = e => e.stopPropagation(); sel_.onchange = () => { if (sel_.value) v.group = sel_.value; else delete v.group; const a = views.indexOf(v); views.splice(a, 1); views.push(v); saveViews(); renderViewList(); }; }
+      sel_.onclick = e => e.stopPropagation(); sel_.onchange = () => { if (pullOut(views, v)) { if (sel_.value) v.group = sel_.value; else delete v.group; views.push(v); saveViews(); } renderViewList(); }; }
     // Rename: a click on the name opens the view, so renaming has its own button; the name turns into a box in place
     btn(r, "vren", "Rename", "Rename this view", () => { const inp = doc.createElement("input"); inp.type = "text"; inp.value = v.name; inp.className = "vgren vrenin"; go.replaceWith(inp); inp.focus(); inp.select();
       let fired = false; const fin = ok => { if (fired) return; fired = true; const nm = (inp.value || "").trim();
-        if (ok && nm && nm !== v.name && !views.some(x => x !== v && x.name === nm)) { if (curView === v.name) curView = nm; v.name = nm; saveViews(); }
+        if (ok && nm && nm !== v.name && views.includes(v) && !views.some(x => x !== v && x.name === nm)) { if (curView === v.name) curView = nm; v.name = nm; saveViews(); }
         renderViewList(); };
       inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === "Enter") fin(true); if (ev.key === "Escape") fin(false); }; inp.onblur = () => win.setTimeout(() => fin(true), 0);
       inp.onclick = ev => ev.stopPropagation(); inp.onpointerdown = ev => ev.stopPropagation(); });
-    btn(r, "vre", "Update", "Replace with what's on screen now", b => sure(b, "Sure?", () => { const g = v.group; views[i] = snapView(v.name); if (g) views[i].group = g; curView = v.name; saveViews(); renderViewList(); }));
-    btn(r, "vdel", "×", "Delete", b => sure(b, "Delete?", () => { views.splice(views.indexOf(v), 1); saveViews(); renderViewList(); })); };
+    btn(r, "vre", "Update", "Replace with what's on screen now", b => sure(b, "Sure?", () => { const j = views.indexOf(v), g = v.group; if (j >= 0) { views[j] = snapView(v.name); if (g) views[j].group = g; curView = v.name; saveViews(); } renderViewList(); }));
+    btn(r, "vdel", "×", "Delete", b => sure(b, "Delete?", () => { if (pullOut(views, v)) saveViews(); renderViewList(); })); };
   // a new group: a name box at the top
   if (vNewGroup) { const nr = box.createDiv({ cls: "vgnew" }); const inp = nr.createEl("input", { type: "text", attr: { placeholder: "Name the group (Daily Drivers, say)", "aria-label": "Group name" } });
     let fired = false; const done = ok => { if (fired) return; fired = true; const nm = (inp.value || "").trim(); vNewGroup = false; if (ok && nm && !vgroups.some(g => g.name === nm)) { vgroups.push({ name: nm, open: true }); saveGroups(); } renderViewList(); };
     inp.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); }; inp.onblur = () => win.setTimeout(() => done(true), 0); win.setTimeout(() => inp.focus(), 0); }
   let shown = 0;
   vgroups.forEach((g, gi) => { const vs = views.filter(v => v.group === g.name && hit(v)); if (s_ && !vs.length) return;
-    const det = box.createEl("details", { cls: "bqb vgrp" }); det.open = !!s_ || g.open !== false; det.ontoggle = () => { if (s_) return; g.open = det.open; saveGroups(); };
+    const det = box.createEl("details", { cls: "bqb vgrp" }); det.open = !!s_ || g.open !== false; det.ontoggle = () => { if (s_ || !det.isConnected || (g.open !== false) === det.open) return; g.open = det.open; saveGroups(); };
     const sm = det.createEl("summary"); const t = sm.createSpan({ cls: "t", text: g.name }); t.setAttribute("aria-description", "Double-click to rename");
     sm.draggable = true; sm.ondragstart = e => { VDRAG = { kind: "group", g }; if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", g.name); } };
-    sm.ondragend = () => { VDRAG = null; clearDrop(); };
+    sm.ondragend = () => { VDRAG = null; clearDrop(); if (vLate) renderViewList(); };
     sm.ondragover = e => { if (!dragOK(e)) return; clearDrop(); if (VDRAG.kind === "view") sm.classList.add("dropin"); else if (VDRAG.g !== g) { const b_ = sm.getBoundingClientRect(); sm.classList.add(e.clientY < b_.top + b_.height/2 ? "dropb" : "dropa"); } };
     sm.ondragleave = () => sm.classList.remove("dropb", "dropa", "dropin");
     sm.ondrop = e => { if (!dragOK(e)) return; const after = sm.classList.contains("dropa"); clearDrop();
-      if (VDRAG.kind === "view") { const m = VDRAG.v; m.group = g.name; views.splice(views.indexOf(m), 1); views.push(m); g.open = true; saveGroups(); saveViews(); }
-      else if (VDRAG.g !== g) { const m = VDRAG.g; vgroups.splice(vgroups.indexOf(m), 1); vgroups.splice(vgroups.indexOf(g) + (after ? 1 : 0), 0, m); saveGroups(); }
+      if (!vgroups.includes(g)) { VDRAG = null; renderViewList(); return; }
+      if (VDRAG.kind === "view") { const m = VDRAG.v; if (pullOut(views, m)) { m.group = g.name; views.push(m); g.open = true; put({ groups: vgroups, views }); } }
+      else if (VDRAG.g !== g && pullOut(vgroups, VDRAG.g)) { const m = VDRAG.g; vgroups.splice(vgroups.indexOf(g) + (after ? 1 : 0), 0, m); saveGroups(); }
       VDRAG = null; renderViewList(); };
     t.ondblclick = e => { e.preventDefault(); const inp = doc.createElement("input"); inp.value = g.name; inp.className = "vgren"; t.replaceWith(inp); inp.focus(); inp.select();
-      let fired = false; const fin = ok => { if (fired) return; fired = true; const nm = (inp.value || "").trim(); if (ok && nm && nm !== g.name && !vgroups.some(x => x.name === nm)) { for (const v of views) if (v.group === g.name) v.group = nm; g.name = nm; saveGroups(); saveViews(); } renderViewList(); };
+      let fired = false; const fin = ok => { if (fired) return; fired = true; const nm = (inp.value || "").trim(); if (ok && nm && nm !== g.name && vgroups.includes(g) && !vgroups.some(x => x.name === nm)) { for (const v of views) if (v.group === g.name) v.group = nm; g.name = nm; put({ groups: vgroups, views }); } renderViewList(); };
       inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === "Enter") fin(true); if (ev.key === "Escape") fin(false); }; inp.onblur = () => win.setTimeout(() => fin(true), 0); inp.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); }; };
     sm.createSpan({ cls: "m", text: String(views.filter(v => v.group === g.name).length) });
-    const gu = btn(sm, "vup", "↑", "Move this group up", () => { [vgroups[gi-1], vgroups[gi]] = [vgroups[gi], vgroups[gi-1]]; saveGroups(); renderViewList(); }); gu.disabled = gi === 0;
-    const gd = btn(sm, "vdn", "↓", "Move this group down", () => { [vgroups[gi+1], vgroups[gi]] = [vgroups[gi], vgroups[gi+1]]; saveGroups(); renderViewList(); }); gd.disabled = gi === vgroups.length - 1;
-    btn(sm, "vdel", "×", "Delete this group (its views stay, with no group)", b => sure(b, "Delete?", () => { for (const v of views) if (v.group === g.name) delete v.group; vgroups.splice(gi, 1); saveGroups(); saveViews(); renderViewList(); }));
+    const up_ = vgroups[gi-1], dn_ = vgroups[gi+1], gu = btn(sm, "vup", "↑", "Move this group up", () => { if (swapIn(vgroups, g, up_)) saveGroups(); renderViewList(); }); gu.disabled = gi === 0;
+    const gd = btn(sm, "vdn", "↓", "Move this group down", () => { if (swapIn(vgroups, g, dn_)) saveGroups(); renderViewList(); }); gd.disabled = gi === vgroups.length - 1;
+    btn(sm, "vdel", "×", "Delete this group (its views stay, with no group)", b => sure(b, "Delete?", () => { if (pullOut(vgroups, g)) { for (const v of views) if (v.group === g.name) delete v.group; put({ groups: vgroups, views }); } renderViewList(); }));
     for (const v of vs) { row(det, v); shown++; }
     if (!vs.length) det.createDiv({ cls: "pn vgempty", text: "No views here yet: pick this group on a view to move it in." }); });
   const loose = views.filter(v => !v.group && hit(v));
   if (loose.length) { let el = box; if (vgroups.length) { const det = box.createEl("details", { cls: "bqb vgrp vgloose" }); det.open = !!s_ || pref("iv-vloose", true) !== false; det.ontoggle = () => { if (!s_) save("iv-vloose", det.open); }; const sm = det.createEl("summary"); sm.createSpan({ cls: "t", text: "No group" }); sm.createSpan({ cls: "m", text: String(views.filter(v => !v.group).length) }); el = det;
     sm.ondragover = e => { if (!dragOK(e) || VDRAG.kind !== "view") return; clearDrop(); sm.classList.add("dropin"); }; sm.ondragleave = () => sm.classList.remove("dropin");
-    sm.ondrop = e => { if (!dragOK(e) || VDRAG.kind !== "view") return; clearDrop(); const m = VDRAG.v; delete m.group; views.splice(views.indexOf(m), 1); views.push(m); VDRAG = null; saveViews(); renderViewList(); }; }
+    sm.ondrop = e => { if (!dragOK(e) || VDRAG.kind !== "view") return; clearDrop(); const m = VDRAG.v; VDRAG = null; if (pullOut(views, m)) { delete m.group; views.push(m); saveViews(); } renderViewList(); }; }
     for (const v of loose) { row(el, v); shown++; } }
   if (!shown && !vgroups.length) box.createEl("p", { cls: "pn", text: views.length ? "No match." : "No saved views yet. Set up the map, name it above, and Save." });
   else if (!shown && s_) box.createEl("p", { cls: "pn", text: "No match." });
@@ -7709,7 +7719,7 @@ function renderViewList(){
   const nm = ($("#vname").value || "").trim(); $("#vsave").textContent = nm && views.some(v => v.name === nm) ? "Replace" : "Save";
 }
 async function saveCurrent(){
-  if (!await ensureFolder()) return;
+  if (!hasFolder() && (!await ensureFolder() || dead)) return;   // a save with the folder known goes through at once, even if the map closes right after
   let nm = ($("#vname").value || "").trim(); if (!nm) nm = viewSummary(snapView(""));
   const v = snapView(nm), j = views.findIndex(x => x.name === nm);
   if (j >= 0) views[j] = v; else views.push(v);
@@ -7721,7 +7731,7 @@ $("#vname").addEventListener("input", renderViewList);
 $("#vq").addEventListener("input", renderViewList);
 $("#vdone").onclick = () => closePops();
 $("#vexport").onclick = async e => { e.stopPropagation();   // pick (or move to) the folder that keeps the saved-views file
-  const d = await host.pickSavedFolder(); syncFolderBtn(); if (d) writeSaved(); };
+  await host.pickSavedFolder(); syncFolderBtn(); };
 POPS.push(["#viewbtn", "#viewpop", "#viewms", () => { renderViewList(); }]);
 { const t0 = $("#viewpop").querySelector(":scope > .pt"); if (t0) { const hd = doc.createElement("div"); hd.className = "vhd"; t0.before(hd); hd.appendChild(t0);
     hd.classList.add("fhd"); const fa = hd.createSpan({ cls: "facts" }); const vc = $("#vcount"); if (vc) fa.appendChild(vc);
@@ -7837,10 +7847,7 @@ dbg.__ivViews = { snap: () => snapView("t"), apply: v => applySaved(v), list: ()
 
 // ---------- recorded tours: Record, click around, Stop. Only the trail of notes is kept (plus the map you started on). ----------
 // Play steps through them with the autoplay timer (same seconds slider), or step with ‹ › (arrow keys). Stored with saved views.
-let tours = (() => { const base = [], local = pref("iv-tours", null);
-  if (!Array.isArray(local)) return base.slice(); const names = new Set(local.map(t => t.name)); return [...local, ...base.filter(t => !names.has(t.name))]; })();
 let tourRun = null, pendingTour = null;   // tourRun: {t, ids, idx}; pendingTour: a finished recording waiting for a name
-const saveTours = () => { save("iv-tours", tours); writeSaved(); };
 function syncRec(){
   { const tb = $("#tourbtn"); if (tb) { tb.classList.toggle("recording", !!rec); const t_ = rec ? `Recording a tour · ${rec.notes.length} note${rec.notes.length === 1 ? "" : "s"}` : "Tours"; tb.setAttribute("aria-label", t_); tb.title = t_; } }
   $("#recx").hidden = !rec;
@@ -7854,9 +7861,10 @@ function startRec(){ if (tourRun) endTour(); pendingTour = null; $("#tsave").hid
 function stopRec(){
   if (!rec) return; const r = rec; rec = null; syncRec();
   if (!r.notes.length) { renderTourList(); return; }
-  pendingTour = r; openTourPop();
-  $("#tsave").hidden = false; $("#tname").value = ""; $("#tname").placeholder = `Tour from ${N[PIDX.get(r.notes[0])].title}`.slice(0, 60); $("#tname").focus();
+  nameTour(r);
 }
+function nameTour(r){ pendingTour = r; openTourPop(); const d = N[PIDX.get(r.notes[0])];
+  $("#tsave").hidden = false; $("#tname").value = ""; $("#tname").placeholder = `Tour from ${d ? d.title : "a map"}`.slice(0, 60); $("#tname").focus(); }
 function saveTour(){
   if (!pendingTour) return; const nm = ($("#tname").value || "").trim() || $("#tname").placeholder;
   const t = {name: nm, notes: pendingTour.notes, start: pendingTour.start, saved: new Date().toISOString().slice(0,10)};
@@ -7895,7 +7903,7 @@ function startTour(t, autoplay){
 function endTour(){ if (!tourRun) return; tourRun = null; if (playing) setPlaying(false); syncTour(); }
 function openTourPop(){ const p_ = $("#tourpop") || $("#viewpop"), b_ = $("#tourbtn") || $("#viewbtn"); closePops("#" + p_.id); closeColl(); p_.hidden = false; b_.setAttribute("aria-expanded", "true"); renderTourList(); }   // tours have their own button (0.7.47), left of Capture
 $("#recx").onclick = e => { e.stopPropagation(); stopRec(); };
-$("#recbtn").onclick = async () => { if (rec) { stopRec(); return; } if (await ensureFolder()) startRec(); };
+$("#recbtn").onclick = async () => { if (rec) { stopRec(); return; } if (await ensureFolder() && !dead) startRec(); };
 $("#tsavebtn").onclick = saveTour;
 $("#tname").addEventListener("keydown", e => { if (e.key === "Enter") saveTour(); });
 $("#tdiscard").onclick = () => { pendingTour = null; $("#tsave").hidden = true; };
@@ -7905,23 +7913,8 @@ $("#tend").onclick = endTour;
 onKey(e => { if (!tourRun || /input|textarea|select/i.test(doc.activeElement.tagName)) return;
   if (e.key === "ArrowRight") { e.preventDefault(); $("#tnext").click(); } else if (e.key === "ArrowLeft") { e.preventDefault(); $("#tprev").click(); } });
 syncRec(); syncFolderBtn();
-// load the saved-views file if there is one (it wins over the copy in the plugin's data); write it if there isn't yet
-// fromSync: the file changed under us (another device synced it in): take it as it is, so views deleted there go here too
-const loadSavedText = (txt, fromSync) => { if (dead) return;
-  if (txt == null) { if (views.length || tours.length) writeSaved(); return; }
-  try { const o = JSON.parse(txt), merge = (fromFile, local) => { if (fromSync) return [fromFile, 0]; const names = new Set(fromFile.map(x => x.name)); const extra = local.filter(x => !names.has(x.name)); return [fromFile.concat(extra), extra.length]; };
-    // the starter views a new device made for itself (group Base) never get pushed into a file that already has views
-    if (Array.isArray(o.views) && o.views.length && pref("iv-vseeded", false) === true && views.length === 2 && views.every(v => v.group === "Base" && (v.name === "Emergence" || v.name === "Emergence · Space-Time")) && !o.views.some(v => v.group === "Base")) {
-      views = []; vgroups = vgroups.filter(g => g.name !== "Base"); }
-    let nv = 0, nt = 0;   // anything saved here but missing from the file (made before the file existed) is kept and written back
-    if (Array.isArray(o.views)) [views, nv] = merge(o.views, views);
-    if (Array.isArray(o.tours)) [tours, nt] = merge(o.tours, tours);
-    if (o.emojis && typeof o.emojis === "object" && !Array.isArray(o.emojis)) { EMOF = o.emojis; save("iv-emofold", EMOF); emoBuild(); draw(); if (FUI.emo) FUI.emo(); }
-    else if (Object.keys(EMOF).length && !fromSync) nv++;   // assigned before the file had them: write them back
-    if (Array.isArray(o.groups)) { const have = new Set(o.groups.map(g => g.name)); vgroups = fromSync ? o.groups : o.groups.concat(vgroups.filter(g => !have.has(g.name))); save("iv-vgroups", vgroups); }
-    save("iv-views", views); save("iv-tours", tours); renderViewList(); renderTourList(); syncFolderBtn(); if (nv || nt) writeSaved(); } catch { /* not valid JSON (or half-synced): leave both as they are */ } };
-const savedReady = host.readSaved && host.savedFolder() ? host.readSaved().then(txt => loadSavedText(txt, false)).catch(() => {}) : Promise.resolve();
-if (host.onSavedChange) host.onSavedChange(txt => loadSavedText(txt, true));
+// merge with the saved-views file if there is one, or write it if there isn't yet
+const savedReady = host.saved ? host.saved.open(pullSaved, !host.embed) : Promise.resolve();
 // every popover stays inside the map: when one opens, nudge it sideways if it would spill past either edge
 function placePop(el){ el.setCssProps({ "--popx": "0px" }); const R = root.getBoundingClientRect(), r = el.getBoundingClientRect();
   let dx = 0; if (r.right > R.right - 8) dx = R.right - 8 - r.right; if (r.left + dx < R.left + 8) dx = R.left + 8 - r.left;
@@ -7938,7 +7931,8 @@ dbg.__ivTours = { list: () => tours, run: () => tourRun && {name: tourRun.t.name
 const LN = x => Math.log1p(x), f2 = x => (Math.round(x*100)/100).toFixed(2);
 const MAP_FOLDERS = (D.settings && D.settings.map_folders) || ["Atlas/Maps"], MAP_COLLS = (D.settings && D.settings.map_collections) || ["Maps", "Views"];   // from scanner.py settings
 function mapWhy(d){
-  const mf = MAP_FOLDERS.find(f => d.path === f || d.path.startsWith(f + "/")); if (mf) return `it lives in ${mf}, a maps folder`;
+  const mt = MAP_FOLDERS.find(f => isTag(f) && hasTag(d.tags, f)); if (mt) return `it's tagged ${mt}, a maps tag`;
+  const mf = MAP_FOLDERS.find(f => !isTag(f) && (d.path === f || d.path.startsWith(f + "/"))); if (mf) return `it lives in ${mf}, a maps folder`;
   if (/\bMOC\b/.test(d.title)) return "“MOC” is in its title";
   const c = (d.collections || []).map(x => x.toLowerCase()), mc = MAP_COLLS.find(m => c.includes(m.toLowerCase()));
   if (mc) return `it's in the ${mc} collection`;
@@ -8579,7 +8573,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   // Show the way home (Kevin Bacon): from the note you're on, the fewest links back to Home, or to a note you choose
   const bcSw = DI.p.createEl("label", { cls: "pmaps drow", attr: { "aria-label": "Kevin Bacon: from the note you're on, light up the fewest links back to Home (or a note you choose)" } }); const bcCb = bcSw.createEl("input", { type: "checkbox" }); bcSw.createEl("i", { cls: "sw" }); bcSw.createSpan({ text: "Show the way home" });
   const bcTo = DI.p.createDiv({ cls: "bacto" }); bcTo.createSpan({ cls: "btl", text: "To" }); const bcName = bcTo.createEl("button", { cls: "bcname", attr: { type: "button", "aria-label": "Choose the note to find the way to" } });
-  const bcBtns = bcTo.createSpan({ cls: "bcbtns" }), bcUse = bcBtns.createEl("button", { cls: "pchip", text: "Use this note", attr: { type: "button" } }), bcHome = bcBtns.createEl("button", { cls: "pchip", text: "Default", attr: { type: "button", title: "Head for the default note again (set in Settings → Show the way home)" } });
+  const bcBtns = bcTo.createSpan({ cls: "bcbtns" }), bcUse = bcBtns.createEl("button", { cls: "pchip", text: "Use this note", attr: { type: "button" } }), bcHome = bcBtns.createEl("button", { cls: "pchip", text: "Default", attr: { type: "button", title: "Head for the default note again (set in Settings → Way home note)" } });
   const syncBac = () => { bcCb.checked = BACON; bcTo.hidden = !BACON; if (!BACON && typeof bcClose === "function") bcClose(); const t = baconTarget(); bcName.setText(t >= 0 ? N[t].title : "nothing"); bcUse.disabled = sel < 0 || (t >= 0 && sel === t); bcHome.hidden = !BACTO;
     bcUse.title = sel < 0 ? "Click a note on the map first" : `Find the way to ${N[sel].title} instead`; };
   bcCb.onchange = () => { BACON = bcCb.checked; save("iv-bacon", BACON); syncBac(); draw(); };
@@ -8607,55 +8601,9 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   { const reHR = () => win.setTimeout(() => { if (dead) return; recSync(); if (HUDTAB && !HUDTAB.hidden) { const c = cv.getBoundingClientRect(), mr = $("#main").getBoundingClientRect(); HUDTAB.setCssProps({ "--hr": Math.max(0, Math.round(mr.right - c.right + (view === "cockpit" ? 0 : sideW()))) + "px" }); } draw(); }, 0);
     for (const id of ["#effpanel", "#scorepanel", "#callpanel"]) { const p_ = $(id); if (p_) new MutationObserver(reHR).observe(p_, { attributes: true, attributeFilter: ["hidden"] }); } }
   const thSec = DI.p.createDiv({ cls: "fsec thsec" }); thSec.createDiv({ cls: "pt", text: "Theme" });
-  // Assign emojis: a folder tree like Filter → Folders; pick an emoji for a folder and every note in it gets it (the deepest folder wins)
-  { const EG = ["📅","🗓️","🗺️","🧭","💡","✨","🧠","🌱","🌳","🔥","⭐","🌍","📚","📖","✍️","📝","🎬","🍿","🎵","🎙️","🎨","📷","🎮","🏛️","👤","👥","💼","💰","🎯","🚀","🛠️","⚙️","🧪","🔭","🎓","📦","🗂️","🏠","❤️","🏃","🧘","🍎","☕","🌊","⛰️","🌙","☀️","🌀"];
-    const link = DI.p.createEl("button", { cls: "drow dlink emolink", text: "Assign emojis ›", attr: { type: "button" } });
-    const pg = DI.p.createDiv({ cls: "emopage" }), hd = pg.createDiv({ cls: "emohd" });
-    const back = hd.createEl("button", { cls: "emoback", attr: { type: "button", "aria-description": "Back to Display" } }); setIcon(back, "chevron-left"); hd.createSpan({ cls: "pt", text: "Assign emojis" });
-    pg.createDiv({ cls: "emohelp", text: "Pick an emoji for a folder and every note in it gets one. A subfolder's emoji wins over its folder's." });
-    const list = pg.createDiv({ cls: "emolist" }), ft = pg.createDiv({ cls: "emoft" });
-    const imp = ft.createEl("button", { cls: "pchip emoimp", text: "Copy emojis from a base column", attr: { type: "button" } }), st = ft.createDiv({ cls: "pn emost" });
-    ft.createDiv({ cls: "emowhere", text: "Turn on Show emojis in a map's gear to see them there (most maps with dots have it)." });
-    const open = new Set(); let pick = null;   // folders showing their subfolders; the folder whose picker is open
-    const first = v => { const g = [...new Intl.Segmenter().segment(v.trim())]; return g.length ? g[0].segment : ""; };
-    const setEmo = (f, e_) => { if (e_) EMOF[f] = e_; else delete EMOF[f]; EMOF = { ...EMOF }; save("iv-emofold", EMOF); writeSaved(); emoBuild(); draw(); };
-    const render = () => { list.empty();
-      const row = (f, depth) => { const t = FT.get(f); if (!t) return; const own = EMOF[f], kids = t.kids.length > 0;
-        const r = list.createDiv({ cls: "frow emorow" + (pick === f ? " picking" : "") }); r.setCssProps({ "--d": String(depth) });
-        const b = r.createEl("button", { cls: "emob" + (own ? " on" : ""), attr: { type: "button", "aria-description": own ? `Change the emoji for ${t.name}` : `Pick an emoji for ${t.name}` } });
-        if (own) b.setText(own); else setIcon(b, "smile-plus");
-        b.onclick = e => { e.stopPropagation(); pick = pick === f ? null : f; render(); };
-        r.createSpan({ cls: "t", text: depth ? t.name : foldName(f) }); r.createSpan({ cls: "m", text: t.total.toLocaleString() });
-        if (kids) { const x = r.createEl("button", { cls: "fsub" + (open.has(f) ? " on" : ""), text: "›", attr: { type: "button", "aria-expanded": String(open.has(f)), "aria-description": "Subfolders" } });
-          x.onclick = e => { e.stopPropagation(); if (open.has(f)) { for (const o of [...open]) if (o === f || o.startsWith(f + "/")) open.delete(o); } else open.add(f); render(); }; }
-        else r.createSpan({ cls: "fsubsp" });
-        if (pick === f) { const pk = list.createDiv({ cls: "emopick" }); pk.setCssProps({ "--d": String(depth) }); const gr = pk.createDiv({ cls: "emogrid" });
-          for (const e_ of EG) { const g = gr.createEl("button", { cls: "emog" + (own === e_ ? " on" : ""), text: e_, attr: { type: "button" } }); g.onclick = ev => { ev.stopPropagation(); setEmo(f, e_); pick = null; render(); }; }
-          const ln = pk.createDiv({ cls: "emoln" }), inp = ln.createEl("input", { type: "text", attr: { placeholder: "Or paste any emoji", "aria-label": "Paste any emoji" } });
-          inp.oninput = () => { const e_ = first(inp.value); if (e_ && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(e_)) { setEmo(f, e_); pick = null; render(); } };
-          inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === "Escape") { pick = null; render(); } };
-          if (own) { const rm = ln.createEl("button", { cls: "pchip", text: "Remove", attr: { type: "button" } }); rm.onclick = ev => { ev.stopPropagation(); setEmo(f, null); pick = null; render(); }; }
-          win.setTimeout(() => { if (!Platform.isMobile) inp.focus(); }, 0); }
-        if (kids && open.has(f)) for (const k_ of t.kids) row(k_, depth + 1); };
-      for (const f of FOLD) row(f, 0);
-      const nA = Object.keys(EMOF).length; link.setText(nA ? `Assign emojis (${nA}) ›` : "Assign emojis ›"); };
-    FUI.emo = render;
-    link.onclick = e => { e.stopPropagation(); pick = null; st.setText(""); render(); DI.p.classList.add("emomode"); DI.p.scrollTop = 0; };
-    back.onclick = e => { e.stopPropagation(); DI.p.classList.remove("emomode"); link.scrollIntoView({ block: "nearest" }); };   /* back where you left the list (0.8.321) */
-    // Copy from a base column: each folder takes the emoji most of its notes have there (half or more), unless it's the same as its folder's above
-    imp.onclick = async e => { e.stopPropagation(); st.setText("Reading the base…"); const r = host.emojis ? await host.emojis() : { err: "this needs a newer Obsidian" };
-      if (r.err) { st.setText(`Couldn't read emojis: ${r.err}`); return; }
-      const cnt = new Map(); for (const [p_, e_] of Object.entries(r.map)) { if (!e_) continue; let q = p_; while (q.includes("/")) { q = q.slice(0, q.lastIndexOf("/")); const m = cnt.get(q) || new Map(); m.set(e_, (m.get(e_) || 0) + 1); cnt.set(q, m); } }
-      const most = m => { let b_ = null, bn = 0, t = 0; for (const [k_, v] of m) { t += v; if (v > bn) { b_ = k_; bn = v; } } return bn * 2 >= t ? b_ : null; };
-      let added = 0; const walk = (f, inh) => { const m = cnt.get(f), mine = m ? most(m) : null; if (mine && mine !== inh && !EMOF[f]) { EMOF[f] = mine; added++; } const t = FT.get(f); for (const k_ of (t ? t.kids : [])) walk(k_, EMOF[f] || inh); };
-      for (const f of FOLD) walk(f, null);
-      if (added) { EMOF = { ...EMOF }; save("iv-emofold", EMOF); writeSaved(); emoBuild(); draw(); }
-      const bn = String(r.path || "").split("/").pop().replace(/\.base$/, "");
-      st.setText(added ? `Copied ${added} folder emoji${added === 1 ? "" : "s"} from ${bn}${r.col ? ` (${r.col})` : ""}` : `Nothing new to copy from ${bn}`); render(); };
-    render(); }
   DI.p.appendChild($("#scorebtn")); $("#scorebtn").className = "drow dlink"; $("#scorebtn").setText("How notes are scored ›");
   $("#scorebtn").addEventListener("click", () => closePops());
-  opener(DI, () => { alCb.checked = showAll; syncBac(); DI.p.classList.remove("emomode"); for (const c of DI.p.children) c.classList.toggle("dslrow", !c.classList.contains("thsec") && !!c.querySelector("input[type=range]") && !c.querySelector(".seg")); }); syncBac();   /* rows with a slider get their spacing from a class, not :has (0.9.154) */
+  opener(DI, () => { alCb.checked = showAll; syncBac(); for (const c of DI.p.children) c.classList.toggle("dslrow", !c.classList.contains("thsec") && !!c.querySelector("input[type=range]") && !c.querySelector(".seg")); }); syncBac();   /* rows with a slider get their spacing from a class, not :has (0.9.154) */
   // Find, Follow note (an icon), Saved, and the ︿ that tucks the bar away
   right.appendChild(root.querySelector("header .search"));
   // on a narrow pane Find is a magnifying glass that opens the search box
@@ -8683,7 +8631,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
       const order = [find("Show all links"), H("Link colors"), find("Starfield link colors"), find("Collection links in coral"), find("Color all links by Idea Emergence"),
         H("Heads Up Display"), find("Recents HUD"), find("Show30") || kids.find(c => c.querySelector && c.querySelector('input[type="range"][min="5"]')), find("Emojis"), find("Show time since modified"), find("Links HUD"), find("Links order"), find("Show inlink/outlink arrows"), find("Show relevance scores"), find("Show link score"), find("Colored names"), find("Show Idea Emergence orbs"), find("Show emojis on links"), find("Show unrequited links only"), find("Group property links"), find("Automatically see mini-preview"), op, tcl,
         H("Editors"), find("Edit mode"), find("Editor theme"), find("Editor mode"), find("Editor see-through"), find("Editor text size"), H("Interface"), find("Note mini-previews"), find("Show orb tab names"),
-        H("Wayfinding"), find("Contrails"), kids.find(c => c.querySelector && c.querySelector(".seg") && /Ship/.test(c.innerText || "")), find("Show the way home"), kids.find(c => c.classList.contains("bacto")), kids.find(c => c.classList.contains("bcfind")), H("Sidebar Selection and Customization"), find("Show area and projects selector"), kids.find(c => c.classList.contains("emolink")), kids.find(c => c.classList.contains("emopage")), kids.find(c => c.classList.contains("dlink") && /How notes are scored/.test(c.textContent || ""))].filter(Boolean);   /* its own mini header (0.8.317) */
+        H("Wayfinding"), find("Contrails"), kids.find(c => c.querySelector && c.querySelector(".seg") && /Ship/.test(c.innerText || "")), find("Show the way home"), kids.find(c => c.classList.contains("bacto")), kids.find(c => c.classList.contains("bcfind")), H("Sidebar Selection and Customization"), find("Show area and projects selector"), kids.find(c => c.classList.contains("dlink") && /How notes are scored/.test(c.textContent || ""))].filter(Boolean);   /* its own mini header (0.8.317) */
       const anchor = kids.find(c => c.classList.contains("thsec")) || null; for (const el of order) P.insertBefore(el, anchor);
       for (const el of order) { if (el.tagName !== "LABEL" || el.querySelector(".qh")) continue; const t = (el.innerText || el.textContent || "").trim(), k_ = Object.keys(help).find(h => t.startsWith(h)); if (k_) qHelp(el, help[k_]); }
       const sync_ = () => { tcl.hidden = !RECON && !HUDL; }; sync_(); } catch (_) { /* the menu stays as built */ } }, 0);
@@ -8997,8 +8945,11 @@ let scopeSig = null, baseSig = null, baseDirty = false;
 if (following) win.setTimeout(() => followPath(host.activePath && host.activePath(), true), 400);   // opened while following: start on the active note
 
 return {
-  destroy(){ dead = true; xCall("destroy"); closeEds(); for (const o of Object.values(EDS)) o.el.remove(); pvLayer.remove(); ro.disconnect(); popObs.disconnect(); for (const id of frames) win.cancelAnimationFrame(id); frames.clear();
+  destroy(){ dead = true; if (host.saved) host.saved.close(pullSaved); xCall("destroy"); closeEds(); for (const o of Object.values(EDS)) o.el.remove(); pvLayer.remove(); ro.disconnect(); popObs.disconnect(); for (const id of frames) win.cancelAnimationFrame(id); frames.clear();
     win.clearTimeout(senseTimer); win.clearTimeout(pTimer); driftStop(); tip.remove(); },
+  /** A tour being recorded, or waiting for its name (null: neither). Given one, this map carries it on: the map it began in was drawn again. */
+  recording(t){ if (!t) return rec || pendingTour ? { rec, pending: pendingTour, name: $("#tname").value } : null;
+    rec = t.rec; syncRec(); if (t.pending) { nameTour(t.pending); $("#tname").value = t.name; } return t; },
   openNote(path){ const i = PIDX.get(path); if (i != null) navTo(i); },
   // a map embedded in a note (0.8.171): show a saved view, by name or as the view itself (from a .moti file)
   async showSaved(spec){ await savedReady; if (dead) return false; const v = spec && typeof spec === "object" ? spec : views.find(x => x.name.toLowerCase() === String(spec || "").trim().toLowerCase());
@@ -9033,7 +8984,7 @@ return {
   _posters(){ return { pimg: [...PIMG].filter(([, e]) => e.ok).length, cur: PSC().cur, across: PSC().opts && PSC().opts.across.map(a => a.id + ":" + a.kind), lanes: PSC().opts && PSC().opts.lanes.map(a => a.id), img: PSC().img, ticks: PSC().ticks.length, fm: (() => { for (let i=0;i<n;i++) if (vis[i]) return [N[i].path, JSON.stringify(fmOf(i))]; })() }; },
   _scr(p){ const i = PIDX.get(p); return i == null ? null : [sx(X[i]), sy(Y[i]), vis[i], GPH.loc ? GPH.loc[i] : -9, GPH.deg && GPH.loc && GPH.loc[i] >= 0 ? GPH.deg[GPH.loc[i]] : -9]; },
   _cam(){ let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i=0;i<n;i++) if (vis[i]) { x0 = Math.min(x0, sx(X[i])); x1 = Math.max(x1, sx(X[i])); y0 = Math.min(y0, sy(Y[i])); y1 = Math.max(y1, sy(Y[i])); } return { view, k, tx, ty, W, H, box: [x0, y0, x1, y1].map(Math.round), side: sideW() }; },
-  _setEmo(o){ EMOF = o; emoBuild(); },
+  _setEmo(o){ EMOF = emos(o); emoBuild(); },
   _lcy(){ return LCYH.map(h => [h[0], h[1], h[2], h[3], h[4].k, h[4].v]); },
   _ck(){ const sf = CKSF.P, c = CK.c, T = c >= 0 && sf ? [sf[3 * c], sf[3 * c + 1], sf[3 * c + 2]] : null; const fw_ = ckFwd(), Tq = c >= 0 && sf ? [sf[3 * c], sf[3 * c + 1], sf[3 * c + 2]] : null, dd = Tq ? [Tq[0] - CK.P[0], Tq[1] - CK.P[1], Tq[2] - CK.P[2]] : null, ldd = dd ? Math.hypot(...dd) : 1; return { yaw: CK.yaw, pitch: CK.pitch, off: dd ? Math.round(Math.acos(Math.max(-1, Math.min(1, (fw_[0] * dd[0] + fw_[1] * dd[1] + fw_[2] * dd[2]) / ldd))) * 180 / Math.PI) : null, c, dots: CK.scDots, lock: (CK.items[CK.lock] || {}).i, star: CK.starHov, settle: CK.settle ? { P1: CK.settle.P1, T: CK.settle.T } : null, P: CK.P, dist: T ? Math.hypot(T[0] - CK.P[0], T[1] - CK.P[1], T[2] - CK.P[2]) : null }; },
   _at(path){ const i = PIDX.get(path); return i == null ? null : [sx(X[i]), sy(Y[i])]; },
