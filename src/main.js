@@ -8,6 +8,8 @@ import { MapsSettingTab, detectDefaults } from "./settings.js";
 import { setCover } from "./spot.js";
 import { DEFAULTS, EXTRACT_VERSION, scanVault } from "./scan.js";
 
+const isObj = o => !!o && typeof o === "object" && !Array.isArray(o), isData = d => isObj(d) && ("settings" in d || "state" in d) && [d.settings, d.state].every(x => x == null || isObj(x));   // what data.json has to look like to be used
+
 export default class IdeaverseMapsPlugin extends Plugin {
   async onload() {
     const saved = (await this.loadData()) || {};
@@ -34,7 +36,7 @@ export default class IdeaverseMapsPlugin extends Plugin {
       this.addCommand({ id, name, checkCallback: checking => { const f = this.app.workspace.getActiveFile(); if (!f || f.extension !== "md") return false;
         if (!checking) void this.openNoteIn(f.path, which); return true; } });
     this.addCommand({ id: "rescan", name: "Rescan the vault", callback: () => { void this.rescan(); } });
-    this.addSettingTab(new MapsSettingTab(this.app, this));
+    this.addSettingTab(this.settingTab = new MapsSettingTab(this.app, this));
     registerBases(this);   // the map as a view inside any base (Obsidian 1.10+)
     registerLinkColors(this);   // every link in every note colored by Idea Emergence, when Display asks (0.8.234)
     /* the dev layout (⌘⌥⌃K) is retired (0.8.351): its saved menu layout is cleared, so the maps menu is the default for everyone: Emergence, Ideaverse, Starfield, Calendar */
@@ -73,25 +75,81 @@ export default class IdeaverseMapsPlugin extends Plugin {
     });
   }
 
-  onunload() { activeDocument.body.removeClass("iv-cover"); }
+  onunload() { this.gone = true; this.lastSave(); activeDocument.body.removeClass("iv-cover"); }
+
+  /** Unloading: what's waiting to be saved goes out now (never over a file that couldn't be read), and no timer or late read saves after that. */
+  lastSave() { window.clearTimeout(this.saveTimer); window.clearTimeout(this.retryTimer); if (this.reading || this.unread || !((this.unsaved && this.unsaved.size) || this.unsavedSettings)) return;
+    this.unsaved = new Set(); this.unsavedSettings = null; void this.saveData(this.data); }
 
   /** Settings, with defaults detected from the vault the first time. */
   get settings() {
     if (!this.data.settings) this.data.settings = Object.assign({}, DEFAULTS, detectDefaults(this.app));
     return this.data.settings;
   }
-  async saveSettings() { await this.saveData(this.data); }
+  /** Save now, naming the settings you just changed. During a Sync read the save waits for it: those settings win, and the rest come from the file. */
+  async saveSettings(...keys) {
+    if (this.gone) return;
+    if (this.merging || this.unread) { for (const k of keys) (this.unsavedSettings ||= new Set()).add(k); this.queueSave(); return; }
+    this.unsavedSettings = null; await this.saveData(this.data);
+  }
+
+  /** Sync (or anything outside Obsidian) changed data.json (Obsidian 1.5.7+). Without this the plugin kept the copy it loaded at startup
+      and wrote all of it back on the next map tweak, so a device that opened first put its old settings and choices on every other device.
+      Now the file wins, except for choices made here that haven't been saved yet; then open maps redraw, with a rescan if settings changed. */
+  async onExternalSettingsChange() {
+    if (this.gone) return;
+    window.clearTimeout(this.saveTimer); window.clearTimeout(this.retryTimer);   // a pending save waits for the merge, or it writes the old copy over the new file
+    const read = this.readGen = (this.readGen || 0) + 1; this.reading = true; this.merging = (this.merging || 0) + 1;
+    let saved = null;
+    try { for (let t = 0; ; t++) { try { const d = await this.loadData(); if (!isData(d)) throw new Error("data.json isn't whole"); saved = d; break; } catch (e) { if (t >= 2) throw e; await new Promise(r => window.setTimeout(r, 1000)); if (read !== this.readGen || this.gone) return; } } }   // half-written by Sync: read again
+    catch (e) { console.warn("Maps of the Ideaverse: couldn't read the synced settings", e); }
+    finally { this.merging--; }
+    if (read !== this.readGen || this.gone) return;   // a newer change came in while this one was read: that read merges
+    this.reading = false;
+    if (!saved) { this.unread = true; window.clearTimeout(this.saveTimer); if (this.settingTab) this.settingTab.keep.cancel();   // still unreadable: what changed here waits, and never goes over a file not yet read. It's read again before the next save, and every half a minute
+      const there = await this.app.vault.adapter.exists(normalizePath(`${this.manifest.dir}/data.json`)).catch(() => true); if (read !== this.readGen || this.gone) return;   // can't tell: it may well be there
+      this.unread = there;
+      if (this.unread) this.retryTimer = window.setTimeout(() => void this.onExternalSettingsChange(), 30000); else this.queueSave();   // gone altogether: written anew
+      return; }
+    this.unread = false;
+    const before = JSON.stringify(this.data);
+    const state = Object.assign({}, saved.state || {});
+    for (const k of this.unsaved || []) { if (this.data.state[k] === undefined) delete state[k]; else state[k] = this.data.state[k]; }   // the pending save writes these
+    for (const k of this.unsavedSettings || []) if (saved.settings) saved.settings[k] = this.data.settings[k];   // so does a setting you just changed, or are still typing
+    const newSettings = saved.settings && JSON.stringify(saved.settings) !== JSON.stringify(this.data.settings);
+    if (newSettings) { const s = this.data.settings;
+      if (s) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, saved.settings); }   // in place: an open settings tab holds this object
+      else this.data.settings = saved.settings; }
+    this.data.state = state;
+    if ((this.unsaved && this.unsaved.size) || this.unsavedSettings) this.queueSave();
+    if (JSON.stringify(this.data) === before) return;
+    setCover(state["iv-cover"] === true);
+    if (newSettings) {
+      this.graph = null; this.dirty = false; this.changed = new Set(); this.scanGen = (this.scanGen || 0) + 1;   // a scan already running starts over
+      if (this.settingTab) this.settingTab.redraw();
+    }
+    const open = () => [...(newSettings && this.basesViews) || [], ...this.app.workspace.getLeavesOfType(VIEW_TYPE).map(l => l.view).filter(v => v instanceof MapView)];
+    const maps = open().filter(v => v.map || !v.loadingMap);   // one still mounting gets the new graph from its scan; one with nothing to show may have something now
+    for (const v of maps) { v.unmount(); v.loadingMap = true; }   // all of them first: what they hold is from before this change, and must not be saved over it
+    for (const v of maps) if (!this.gone && open().includes(v)) try { await v.reload(); } catch (e) { console.error("Maps of the Ideaverse: couldn't draw a map again", e); }   // not one closed meanwhile
+  }
 
   /** The map's own remembered choices (view, theme, filters…), saved with the plugin's data. */
   get store() {
     return {
       get: key => this.data.state[key],
       set: (key, value) => {
+        if (value === this.data.state[key] && (value === null || typeof value !== "object")) return;   // unchanged: a remount sets most prefs again
         if (value === undefined) delete this.data.state[key]; else this.data.state[key] = value;
-        window.clearTimeout(this.saveTimer);
-        this.saveTimer = window.setTimeout(() => { void this.saveData(this.data); }, 800);
+        (this.unsaved ||= new Set()).add(key);   // kept if Sync brings a newer file before this save goes out
+        this.queueSave();
       },
     };
+  }
+  queueSave() {
+    if (this.gone) return;   // unloaded
+    window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => { if (this.gone) return; if (this.merging) { this.queueSave(); return; } if (this.unread) { void this.onExternalSettingsChange(); return; } this.unsaved = new Set(); this.unsavedSettings = null; void this.saveData(this.data); }, 800);
   }
 
   /** A note changed since the last scan. The map offers a rescan once 5 or more have (one edit alone isn't worth a prompt). */
@@ -154,14 +212,16 @@ export default class IdeaverseMapsPlugin extends Plugin {
   /** Read the whole vault into the map's data (see scan.js). */
   async getGraph(onProgress) {
     if (this.graph) return this.graph;
-    const app = this.app, s = this.settings;
+    const gen = this.scanGen, app = this.app, s = this.settings;
     const files = app.vault.getFiles()
       .filter(f => f.extension === "md" || (f.extension === "txt" && s.archive && f.path.startsWith(normalizePath(s.archive) + "/")))
       .map(f => ({ path: f.path, ctime: f.stat.ctime, mtime: f.stat.mtime, size: f.stat.size, read: () => app.vault.cachedRead(f) }));
     const resolve = (link, from) => { const f = app.metadataCache.getFirstLinkpathDest(link.replace(/\.md$/i, ""), from); return f ? f.path : null; };
     const cache = await this.scanCache();
-    this.graph = await scanVault({ files, resolve, vaultName: app.vault.getName(), cache }, s, onProgress);
+    const graph = await scanVault({ files, resolve, vaultName: app.vault.getName(), cache }, s, onProgress);
     if (cache.changed) void this.saveScanCache();
+    if (gen !== this.scanGen) return this.getGraph(onProgress);   // settings changed while it ran (Sync): this one is out of date
+    this.graph = graph;
     this.dirty = false; this.changed = new Set();
     return this.graph;
   }

@@ -4775,7 +4775,7 @@ function rad(i){ if (emoAt(i)) return emoSize(i) * .45; if (view === "lincal") r
 let BACON = pref("iv-bacon", false) === true, BACTO = pref("iv-bacto", null), BACCURVE = pref("iv-baccurve", false) === true;   // BACTO: the path of the note to find the way to (null: Home)
 const BAC = { key: "", par: null, to: -1 };
 function baconHome(){ let r = -1, b = -1;
-  // Settings → Show the way home: a note named there (or its path) comes first
+  // Settings → Way home note: a note named there (or its path) comes first
   { const w = (host.wayHome ? host.wayHome() : "").trim().toLowerCase().replace(/\.md$/, ""); if (w) { const i = N.findIndex(d => d.title.toLowerCase() === w || d.path.toLowerCase().replace(/\.md$/, "") === w); if (i >= 0 && vis[i]) return i; } } for (let i=0;i<n;i++) if (vis[i] && N[i].home && !ARCH[i]) { const d = out[i].length + inn[i].length; if (d > b) { b = d; r = i; } }
   if (r < 0) for (let i=0;i<n;i++) if (vis[i] && !ARCH[i] && (r < 0 || byRank(i, r) < 0)) r = i; return r; }
 function baconTarget(){ if (BACTO) { const i = N.findIndex(d => d.path === BACTO); if (i >= 0 && vis[i]) return i; } return baconHome(); }
@@ -7532,7 +7532,7 @@ if (!views.length && !vgroups.length && !(host.savedFolder && host.savedFolder()
 // views and tours are kept in the plugin's data and, once a folder is picked, in a plain JSON file in the vault (the file wins on load)
 let writeT = 0;
 const savedJSON = () => JSON.stringify({ about: "Saved views and recorded tours from Maps of the Ideaverse", saved: new Date().toISOString().slice(0, 10), groups: vgroups, views, tours: typeof tours !== "undefined" ? tours : [], emojis: EMOF }, null, 1);
-function writeSaved(){ if (!host.writeSaved || !host.savedFolder()) return; win.clearTimeout(writeT); writeT = win.setTimeout(() => { void host.writeSaved(savedJSON()); }, 300); }
+function writeSaved(){ const dir = host.writeSaved && host.savedFolder(); if (!dir) return; win.clearTimeout(writeT); writeT = win.setTimeout(() => { if (host.savedFolder() === dir) void host.writeSaved(savedJSON()); }, 300); }   // Sync may have set another folder meanwhile: these aren't its views
 async function ensureFolder(){ if (!host.savedFolder || host.savedFolder()) return true; const d = await host.pickSavedFolder(); syncFolderBtn(); return !!d; }
 // the footer: "Saved in" and a small pill with the folder (click to move it); before you pick one, the pill says Choose folder
 function syncFolderBtn(){ const b = $("#vexport"), d = host.savedFolder ? host.savedFolder() : null;
@@ -7854,9 +7854,10 @@ function startRec(){ if (tourRun) endTour(); pendingTour = null; $("#tsave").hid
 function stopRec(){
   if (!rec) return; const r = rec; rec = null; syncRec();
   if (!r.notes.length) { renderTourList(); return; }
-  pendingTour = r; openTourPop();
-  $("#tsave").hidden = false; $("#tname").value = ""; $("#tname").placeholder = `Tour from ${N[PIDX.get(r.notes[0])].title}`.slice(0, 60); $("#tname").focus();
+  nameTour(r);
 }
+function nameTour(r){ pendingTour = r; openTourPop(); const d = N[PIDX.get(r.notes[0])];
+  $("#tsave").hidden = false; $("#tname").value = ""; $("#tname").placeholder = `Tour from ${d ? d.title : "a map"}`.slice(0, 60); $("#tname").focus(); }
 function saveTour(){
   if (!pendingTour) return; const nm = ($("#tname").value || "").trim() || $("#tname").placeholder;
   const t = {name: nm, notes: pendingTour.notes, start: pendingTour.start, saved: new Date().toISOString().slice(0,10)};
@@ -8579,7 +8580,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   // Show the way home (Kevin Bacon): from the note you're on, the fewest links back to Home, or to a note you choose
   const bcSw = DI.p.createEl("label", { cls: "pmaps drow", attr: { "aria-label": "Kevin Bacon: from the note you're on, light up the fewest links back to Home (or a note you choose)" } }); const bcCb = bcSw.createEl("input", { type: "checkbox" }); bcSw.createEl("i", { cls: "sw" }); bcSw.createSpan({ text: "Show the way home" });
   const bcTo = DI.p.createDiv({ cls: "bacto" }); bcTo.createSpan({ cls: "btl", text: "To" }); const bcName = bcTo.createEl("button", { cls: "bcname", attr: { type: "button", "aria-label": "Choose the note to find the way to" } });
-  const bcBtns = bcTo.createSpan({ cls: "bcbtns" }), bcUse = bcBtns.createEl("button", { cls: "pchip", text: "Use this note", attr: { type: "button" } }), bcHome = bcBtns.createEl("button", { cls: "pchip", text: "Default", attr: { type: "button", title: "Head for the default note again (set in Settings → Show the way home)" } });
+  const bcBtns = bcTo.createSpan({ cls: "bcbtns" }), bcUse = bcBtns.createEl("button", { cls: "pchip", text: "Use this note", attr: { type: "button" } }), bcHome = bcBtns.createEl("button", { cls: "pchip", text: "Default", attr: { type: "button", title: "Head for the default note again (set in Settings → Way home note)" } });
   const syncBac = () => { bcCb.checked = BACON; bcTo.hidden = !BACON; if (!BACON && typeof bcClose === "function") bcClose(); const t = baconTarget(); bcName.setText(t >= 0 ? N[t].title : "nothing"); bcUse.disabled = sel < 0 || (t >= 0 && sel === t); bcHome.hidden = !BACTO;
     bcUse.title = sel < 0 ? "Click a note on the map first" : `Find the way to ${N[sel].title} instead`; };
   bcCb.onchange = () => { BACON = bcCb.checked; save("iv-bacon", BACON); syncBac(); draw(); };
@@ -8999,6 +9000,9 @@ if (following) win.setTimeout(() => followPath(host.activePath && host.activePat
 return {
   destroy(){ dead = true; xCall("destroy"); closeEds(); for (const o of Object.values(EDS)) o.el.remove(); pvLayer.remove(); ro.disconnect(); popObs.disconnect(); for (const id of frames) win.cancelAnimationFrame(id); frames.clear();
     win.clearTimeout(senseTimer); win.clearTimeout(pTimer); driftStop(); tip.remove(); },
+  /** A tour being recorded, or waiting for its name (null: neither). Given one, this map carries it on: the map it began in was drawn again. */
+  recording(t){ if (!t) return rec || pendingTour ? { rec, pending: pendingTour, name: $("#tname").value } : null;
+    rec = t.rec; syncRec(); if (t.pending) { nameTour(t.pending); $("#tname").value = t.name; } return t; },
   openNote(path){ const i = PIDX.get(path); if (i != null) navTo(i); },
   // a map embedded in a note (0.8.171): show a saved view, by name or as the view itself (from a .moti file)
   async showSaved(spec){ await savedReady; if (dead) return false; const v = spec && typeof spec === "object" ? spec : views.find(x => x.name.toLowerCase() === String(spec || "").trim().toLowerCase());

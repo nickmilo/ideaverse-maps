@@ -20,7 +20,7 @@ export class FolderPicker extends FuzzySuggestModal {
     this.setInstructions([{ command: "↵", purpose: "choose" }, { command: "esc", purpose: "cancel" }]);
   }
   onOpen() { super.onOpen(); if (this.noNote) return;
-    const note = createDiv({ cls: "ivm-pick-note", text: "You can change this later in Settings → Maps of the Ideaverse → Saved views and tours." });
+    const note = createDiv({ cls: "ivm-pick-note", text: "You can change this later in Settings → Maps of the Ideaverse → Saved views folder." });
     const box = this.inputEl.closest(".prompt-input-container") || this.inputEl.parentElement; box.after(note); }
   getItems() { return this.app.vault.getAllLoadedFiles().filter(f => f instanceof TFolder); }
   getItemText(f) { return f.create ? `+ New folder: ${f.create}` : f.isRoot() ? "/ (vault root)" : f.path; }
@@ -53,7 +53,7 @@ export class MapView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
-    this.map = null;
+    this.map = null; this.loadingMap = true;   // until it's drawn, or there turns out to be nothing to draw
     this.noteLeaf = null;   // where notes open from the map: one tab beside it, reused
     this.navigation = false;   // a note opened "here" (the quick switcher, ⌘D) never replaces the map itself
   }
@@ -112,14 +112,16 @@ export class MapView extends ItemView {
   async onClose() { this.unmount(); }
 
   unmount() {
-    if (this.map) { this.map.destroy(); this.map = null; }
+    if (this.map) { this.kept = this.map.recording(); this.map.destroy(); this.map = null; }   // kept: a tour being recorded, for the map that comes next
     if (this.mapEvents) { this.removeChild(this.mapEvents); this.mapEvents = null; }   // drops the map's window and document listeners
     this.contentEl.empty();
   }
 
   async reload() {
-    this.unmount();
-    this.map = await mountInto(this, this.contentEl, { isActive: () => this.app.workspace.getActiveViewOfType(MapView) === this, openNote: (p, t, b) => this.openNote(p, t, b), remount: () => { window.setTimeout(() => { void this.reload(); }, 0); } });
+    this.unmount(); this.loadingMap = true;
+    try { this.map = await mountInto(this, this.contentEl, { isActive: () => this.app.workspace.getActiveViewOfType(MapView) === this, openNote: (p, t, b) => this.openNote(p, t, b), remount: () => { window.setTimeout(() => { void this.reload(); }, 0); } }); }
+    finally { this.loadingMap = false; }
+    if (this.map && this.kept) this.map.recording(this.kept);
   }
 
   showStale(c) { const b = this.staleBtn; if (!b) return; b.hidden = false; const t = `${c || "Some"} notes changed · rescan`; b.setAttribute("aria-label", t); b.title = t; const n = b.querySelector(".tbadge"); if (n) n.setText(String(c || "")); }
@@ -226,7 +228,7 @@ export async function mountInto(owner, el, opts) {
     pickSavedFolder: async () => {
       const dir = await new Promise(res => new FolderPicker(app, res).open());
       if (!dir) return null;
-      plugin.settings.viewsFolder = dir; await plugin.saveSettings(); return dir; },
+      plugin.settings.viewsFolder = dir; await plugin.saveSettings("viewsFolder"); return dir; },
     readSaved: async () => { const f = app.vault.getAbstractFileByPath(savedPath()); return f instanceof TFile ? await app.vault.read(f) : null; },
     writeSaved: async text => { if (opts.embed) return null;   // a map embedded in a note reads the views file, never writes it
       const path = savedPath(); if (!path) return null;
