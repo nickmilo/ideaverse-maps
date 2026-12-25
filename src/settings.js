@@ -1,4 +1,4 @@
-import { PluginSettingTab, Setting, TFolder, normalizePath } from "obsidian";
+import { PluginSettingTab, Setting, TFolder, debounce, normalizePath } from "obsidian";
 import { DEFAULTS, dateKeys } from "./scan.js";
 
 const list = v => String(v || "").split(/[\n,]/).map(s => s.trim()).filter(Boolean).map(s => normalizePath(s)).filter(s => s && s !== "/");
@@ -50,6 +50,12 @@ export class MapsSettingTab extends PluginSettingTab {
 
     new Setting(containerEl).setName("Markdown links").setDesc("Also count markdown-style links to notes, [text](folder/Note.md), the kind some tools write. Off by default: most vaults link with [[wikilinks]].")
       .addToggle(t => t.setValue(!!s.mdLinks).onChange(async v => { s.mdLinks = v; await save(); }));
+
+    new Setting(containerEl).setName("Tags").setHeading();
+    { const remount = debounce(() => { if (p.remountMaps) p.remountMaps(); }, 1000, true);
+      new Setting(containerEl).setName("Status tags").setDesc("The last part of a nested tag that marks a status, like 🟥 or done. When Treemap, Bookshelf or Chord show nested tags, #input/video/🟥 then groups with #input/video instead of getting its own box. One per line; a # is optional.")
+        .addTextArea(t => t.setPlaceholder("🟥\n🟨\n🟩").setValue((s.statusTags || []).join("\n"))
+          .onChange(async v => { s.statusTags = v.split(/[\n,]/).map(x => x.trim()).filter(Boolean); await p.saveSettings(); remount(); })); }
 
     new Setting(containerEl).setName("Emoji labels").setHeading();
     new Setting(containerEl).setName("Base").setDesc("A base with a column of emojis per note (a formula that picks one by folder, say). Linear Calendar can show them beside the dots. Empty: a base called Recents, if there is one.")
