@@ -49,11 +49,57 @@ export const DEFAULTS = {
   mapCollections: ["Maps", "Views"],   // notes listed in these collections count as maps
   upProps: ["up"], relatedProps: ["related"], collectionProps: ["collections"], rankProps: ["rank"],   // property names (any capitalization); a note may use any of a list
   mdLinks: false,         // also count markdown links to notes ([text](Note.md)); off by default
+  folderColors: [],       // "folder: #hex" lines: your own color for a top folder, or a main folder deeper in, on the folder-colored maps
+  colorBy: "folder",      // "graph": notes on those maps take graph view's color group colors instead, their folder's when no group matches
   fileDates: true,        // a note with no created date and no date in its name is dated by when its file was made
   l5Top: 0,               // the N highest-scoring notes become Level 5; 0 = scale with the vault
   l4MapLinks: 3, l3MinOut: 10, l3Density: 0.5, promoteL4: 6.5, promoteL3: 5.5, navJaccard: 0.7,
   weights: { body_in: 1.0, body_out: 0.6, up_in: 0.3, both: 0.8, coll_in: 0.0 },
 };
+
+/** Folder colors from "folder: color" lines: the folder's whole path in lower case → #rrggbb. A # is optional, #abc works, and a line that isn't a color is skipped. */
+export const folderColorMap = l => { const m = new Map();
+  for (const v of Array.isArray(l) ? l : []) { const s = String(v), at = s.lastIndexOf(":"); if (at < 0) continue;
+    const f = s.slice(0, at).trim().replace(/^\/+|\/+$/g, "").trim().toLowerCase(), c = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s.slice(at + 1).trim());
+    if (f && c) m.set(f, "#" + (c[1].length === 3 ? c[1].replace(/./g, x => x + x) : c[1]).toLowerCase()); }
+  return m; };
+export const ACE = ["+","Atlas","Calendar","Efforts","x"];   // x sits at the far right
+/** The folder groups notes fall in: Settings → Main folders first, in their order, then the other top folders (ACE order first, any others A–Z). */
+export const folderOrder = (nodes, main) => { const seen = new Set(nodes.filter(d => !d.archive && d.ace && d.ace !== "(root)").map(d => d.ace)), mine = (main || []).filter(a => seen.has(a));
+  return [...mine, ...ACE.filter(a => seen.has(a) && !mine.includes(a)), ...[...seen].filter(a => !ACE.includes(a) && !mine.includes(a)).sort((a,b) => a.localeCompare(b))]; };
+export const ROOT_HUE = "#545f68";   // notes at the vault's top level
+/** Each folder group's color (fold: folderOrder's list; lines: Settings → Folder colors). A folder you gave a color takes it, ACE folders included;
+    any other (PARA, Johnny Decimal, your own) takes the next color no folder here is using yet, in folder order, instead of gray.
+    The list stays apart from the ACE colors, the level gradients and the two grays, also under color-blind vision, and reads at 3:1 on black and on white. */
+export const folderHues = (fold, lines) => { const H = {"+":"#d99a2b", "Atlas":"#3f7fd0", "Calendar":"#2f9f78", "Efforts":"#d0503f", "x":"#8b8b95"}, own = folderColorMap(lines);
+  for (const a of fold) { const c = own.get(a.toLowerCase()); if (c) H[a] = c; }
+  const PAL = ["#af2b25","#ae459a","#8688fe","#c97f14","#7e40ac","#ba80bf","#578156","#bf59b3"], used = new Set(fold.map(a => H[a]).filter(Boolean)), free0 = PAL.filter(c => !used.has(c)), free = free0.length ? free0 : PAL;
+  fold.filter(a => !H[a]).forEach((a, j) => H[a] = free[j % free.length]);
+  return H; };
+/** What Color notes by will use, for Settings: rows of {label, hex}. groups: graph view's groups (graphGroups; null when coloring by folder);
+    folders: the colors of the notes no group matches (all notes, by folder), as the maps' legends list them. */
+export const colorPreview = (nodes, main, lines, gg) => { const fold = folderOrder(nodes, main), H = folderHues(fold, lines);
+  const left = new Set(nodes.filter(d => d.archive || !gg || gg.match(d.path, d.tags) < 0).map(d => d.archive ? "\u0000arch" : d.ace));
+  return { groups: gg ? gg.groups : [], folders: [...fold, "(root)", "\u0000arch"].filter(a => left.has(a)).map(a => a === "(root)" ? { label: "Vault root", hex: ROOT_HUE } : a === "\u0000arch" ? { label: "Archive", hex: "#8b8b95" } : { label: a, hex: H[a] }) }; };
+
+/** Obsidian graph view's color groups (graph.json), read the way graph view reads them: the first group a note matches colors it.
+    Queries of tag:#x (the tag and its nested tags) and path:x (a piece of the path), alone or joined by OR, both any case;
+    a group with any other search syntax is left out rather than guessed at, and its search listed in skipped. → { groups: [{label, hex}], skipped: [query], match(path, tags) → group index or -1 } */
+export const graphGroups = json => {
+  const groups = [], terms = [], skipped = [];
+  for (const cg of json && Array.isArray(json.colorGroups) ? json.colorGroups : []) {
+    const q = String(cg && cg.query || "").trim(), rgb = cg && cg.color && cg.color.rgb;
+    if (!q || typeof rgb !== "number") continue;
+    // term, OR, term …: a quoted value may hold anything, a bare one no quotes, brackets or leading / (a regex)
+    const ts = [], rx = /(tag|path):(?:"([^"]*)"|(?!\/)([^\s"()[\]]+))(?:\s+OR\s+(?=\S)|$)/iy; let t; while (rx.lastIndex < q.length && (t = rx.exec(q))) ts.push(t);
+    if (!t) { skipped.push(q); continue; }
+    const parts = ts.map(t => { const kind = t[1].toLowerCase(), raw = t[2] ?? t[3]; return { kind, raw, v: (kind === "tag" ? raw.replace(/^#/, "") : raw).toLowerCase() }; });
+    if (parts.some(p => !p.v)) { skipped.push(q); continue; }
+    groups.push({ label: parts.map(p => p.kind === "tag" ? "#" + p.raw.replace(/^#/, "") : p.raw).join(" or "), hex: "#" + (rgb & 0xffffff).toString(16).padStart(6, "0") });
+    terms.push(parts); }
+  const match = (path, tags) => { const p = String(path || "").toLowerCase(), tl = (Array.isArray(tags) ? tags : []).map(t => String(t).replace(/^#/, "").toLowerCase());
+    return terms.findIndex(parts => parts.some(x => x.kind === "tag" ? tl.some(t => t === x.v || t.startsWith(x.v + "/")) : p.includes(x.v))); };
+  return { groups, skipped, match }; };
 
 /** The main folder deeper in that holds a folder path (or is it), the deepest if several do; else its top folder. */
 export function groupOf(dir, groups) {
@@ -150,19 +196,29 @@ const words = s => { const m = s.match(WORD); return m ? m.length : 0; };
 const kb = s => Math.round(new TextEncoder().encode(s).length / 1024 * 100) / 100;
 const r3 = v => Math.round(v * 1000) / 1000;
 
+/** Folder settings (C, changed in place) match the vault's folders whatever their capitals ("x/packs" finds "x/Packs"). */
+function canonFolders(C, paths) {
+  const real = new Map();
+  for (let d of paths) { for (let i = d.lastIndexOf("/"); i > 0; i = d.lastIndexOf("/")) { d = d.slice(0, i); if (real.has(d.toLowerCase())) break; real.set(d.toLowerCase(), d); } }
+  const canon = v => v ? real.get(String(v).toLowerCase()) || v : v;
+  for (const k of ["exclude", "privateFolders", "mapFolders", "mainFolders"]) C[k] = (C[k] || []).map(canon);
+  C.packs = canon(C.packs); C.archive = canon(C.archive);
+  C.mainFolders = [...new Set(C.mainFolders)].filter(f => !(C.packs && under(f, [C.packs])));   // the Hidden until picked folder keeps its own switch
+}
+/** The notes a scan would map and their folder groups, from paths and tags alone ([{path, tags}]), for Settings before a scan with the
+    current settings. It can't tell which notes in Big maps only folders are too small to show, so it keeps them. */
+export function quickNodes(files, settings) {
+  const C = Object.assign({}, DEFAULTS, settings || {}); canonFolders(C, files.map(f => f.path));
+  return { main: C.mainFolders, nodes: files.filter(f => under(f.path, [C.archive]) || (f.path.endsWith(".md") && !under(f.path, C.exclude)))
+    .map(f => under(f.path, [C.archive]) ? { path: f.path, tags: f.tags, ace: C.archive.split("/")[0], archive: true } : { path: f.path, tags: f.tags, ace: folderGroup(f.path, C.mainFolders).ace }) };
+}
+
 export async function scanVault(adapter, settings, onProgress) {
   const C = Object.assign({}, DEFAULTS, settings || {});
   const W = Object.assign({}, DEFAULTS.weights, C.weights || {});
-  { // folder settings match the vault's folders whatever their capitals ("x/packs" finds "x/Packs")
-    const real = new Map();
-    for (const f of adapter.files) { let d = f.path; for (let i = d.lastIndexOf("/"); i > 0; i = d.lastIndexOf("/")) { d = d.slice(0, i); if (real.has(d.toLowerCase())) break; real.set(d.toLowerCase(), d); } }
-    const canon = v => v ? real.get(String(v).toLowerCase()) || v : v;
-    for (const k of ["exclude", "privateFolders", "mapFolders", "mainFolders"]) C[k] = (C[k] || []).map(canon);
-    C.packs = canon(C.packs); C.archive = canon(C.archive);
-  }
+  canonFolders(C, adapter.files.map(f => f.path));
   const PACKS = C.packs || "", ARCHIVE = C.archive || "";
   const isPack = p => !!PACKS && (p === PACKS || p.startsWith(PACKS + "/"));
-  C.mainFolders = [...new Set(C.mainFolders || [])].filter(f => !isPack(f));   // the Hidden until picked folder keeps its own switch
   const skip = [...C.exclude, ARCHIVE].filter(Boolean);
 
   const all = adapter.files.slice().sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));

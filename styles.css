@@ -2430,6 +2430,14 @@ body.ivm-grabbing,body.ivm-grabbing *{cursor:grabbing}
 .ivd.ivd-links{background:transparent}
 /* 0.9.130, Nick: a little less gap between the Recents and Links HUDs. Recents (paired) ends 10px closer under its last row, so Links rides up with it; the two shapes still don't touch */
 .ivm .ivm-recents.paired:not(.ivm-lkhud){padding-bottom:12px}
+/* Settings → Color notes by: its steps, and a preview of the groups and colors in use */
+.ivm-cprev { padding: 8px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); color: var(--text-normal); }
+.ivm-cprev > div + div { margin-top: 6px; }
+.ivm-cprev b { display: block; }
+.ivm-steps > div + div { margin-top: 6px; }
+.ivm-steps { overflow-wrap: anywhere; }
+.ivm-gg { display: inline-block; margin-right: 10px; }
+.ivm-gg i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 50%; background: var(--gg); }
 /* 0.9.131, Nick: the panes lost space on the left and top next to his base. Tighter edges: 4px top, 4px sides; the header keeps its own air */
 .ivd.ivd-links{padding:4px 4px 0;gap:3px}
 .ivd.ivd-links .ivd-lkhd{padding-left:2px}
