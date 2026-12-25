@@ -1,5 +1,5 @@
 import { PluginSettingTab, Setting, TFolder, debounce, normalizePath } from "obsidian";
-import { DEFAULTS, dateKeys, isTag } from "./scan.js";
+import { DEFAULTS, dateKeys, isTag, statusSet } from "./scan.js";
 import { BaseQ } from "./baseq.js";
 import { FieldSuggest, VaultNames, closeLists, notIn } from "./suggest.js";
 import { setSavedFolder } from "./savedfile.js";
@@ -61,6 +61,7 @@ export class MapsSettingTab extends PluginSettingTab {
       st[area ? "addTextArea" : "addText"](c => { box = c.setPlaceholder(hint).setValue(value()); if (whole) for (const on of ["change", "blur"]) c.inputEl.addEventListener(on, () => { if (c.inputEl.ownerDocument.hasFocus()) done(); }); else c.onChange(change); new FieldSuggest(this.app, c.inputEl, choices, change, sep); });
       warn(st, check(st)); return whole ? done : shown && shown(st, () => warn(st, check(st))); });
     const set = (key, read, then = again) => v => { S()[key] = read(v); this.changed(key); then(); }, quiet = () => {};   // quiet: read when it's needed, so nothing to do now
+    const remount = debounce(() => { if (p.remountMaps) p.remountMaps(); }, 1000, true);
     // folders and #tags (a tag counts if it or a tag nested under it is used)
     const places = () => [...has.folders(), ...(has.tags() || [])];
     const lost = l => { const tags = has.tags(); return [...notIn(l.filter(v => !isTag(v)), has.folders()), ...(tags ? notIn(l.filter(isTag), tags) : [])]; };
@@ -100,14 +101,19 @@ export class MapsSettingTab extends PluginSettingTab {
       field("Properties to plot", "Number properties offered under By → More… (comma-separated), for example year, rating, pages. Each becomes an axis: notes line up left to right by its value. Rescan after changing.", { hint: "year, rating", value: () => (S().axisProps || ["year"]).join(", "), set: set("axisProps", words, quiet), choices: () => has.props(true), sep: COMMAS,
         check: () => missing(notIn(S().axisProps || [], [...has.props(), ...DEFAULTS.axisProps])) }) ]);
 
-    const emojis = page("Emoji labels", "An emoji for each note, from a base.", this.emojis(field, set, has, missing, warn, quiet));
+    const looks = page("Tags and emojis", "Status tags, and emojis for your notes.", [
+      group("Tags", [field("Status tags", "The last part of a nested tag that marks a status, like 🟥 or done. When Treemap, Bookshelf or Chord show nested tags, #input/video/🟥 then groups with #input/video instead of getting its own box. One per line; a # is optional.", { area: true, hint: "🟥\n🟨\n🟩", value: () => (S().statusTags || []).join("\n"),
+        set: set("statusTags", v => v.split(LINES).map(x => x.trim()).filter(Boolean), remount), choices: () => has.tagEnds(), sep: LINES,
+        check: () => missing(has.tags() ? (S().statusTags || []).filter(v => notIn([...statusSet([v])], has.tagEnds()).length) : []) })]),
+      group("Emoji labels", this.emojis(field, set, has, missing, warn, quiet))]);
+
     const planet = page("PKM Planet", "Full-size images from your vault.", [
       fileOne("Map image", "A full-size PKM Planet image in your vault (PNG, JPG or WebP). Left empty, the map uses the smaller image built into the plugin.", "planetImage", "Folder/PKM Planet.png", "png", "jpg", "jpeg", "webp"),
       fileOne("Creator's Continent image", "The far side of the PKM Planet globe: a full-size Creator's Continent image in your vault (PNG, JPG or WebP). Left empty, the globe uses the smaller image built into the plugin.", "creatorImage", "Folder/Creator's Continent.png", "png", "jpg", "jpeg", "webp") ]);
 
     return [
       row("Rescan", "Changes here take effect on the next scan. The map also offers a rescan when notes change.", st => { st.addButton(b => b.setButtonText("Rescan now").setCta().onClick(() => { void p.rescan(); })); }),
-      group("Your notes", [onMap, levels, names]), group("The maps", [emojis, planet]), group("Finding your way", [
+      group("Your notes", [onMap, levels, names]), group("The maps", [looks, planet]), group("Finding your way", [
         // filled in with the note it heads for now, so it's clear what goes here
         field("Way home note", "The note Display → Show the way home heads for, unless you pick another on the map. A note name (or its path). Left empty, it's your first home note.", { hint: "Home", value: () => S().wayHome || (S().homeNotes || []).find(h => !isTag(h)) || "Home", set: set("wayHome", v => v.trim(), quiet), choices: () => has.notes(),
           check: () => { const w = (S().wayHome || "").replace(/\.md$/i, ""); return missing(w && notIn([w], [...has.noteNames(), ...has.files("md").map(f => f.replace(/\.md$/i, ""))]).length ? [S().wayHome] : []); } }),

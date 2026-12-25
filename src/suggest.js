@@ -40,6 +40,8 @@ export class VaultNames {
   /** Every tag, and the tags above nested ones (#map for #map/draft). null: this Obsidian doesn't say (getTags isn't in the public API). */
   tags() { const mc = this.app.metadataCache; if (typeof mc.getTags !== "function") return null;
     return az(Object.keys(mc.getTags() || {}).flatMap(t => t.split("/").map((_, i, a) => a.slice(0, i + 1).join("/")))); }
+  /** The last parts of nested tags: 🟥 for #input/video/🟥. */
+  tagEnds() { return az((this.tags() || []).filter(t => t.includes("/")).map(t => t.split("/").pop())); }
   noteNames() { return az(this.app.vault.getMarkdownFiles().map(f => f.basename)); }
   /** Notes by name, or by path where two share a name. */
   notes() { const fs = this.app.vault.getMarkdownFiles(), n = new Map(); for (const f of fs) n.set(low(f.basename), (n.get(low(f.basename)) || 0) + 1);

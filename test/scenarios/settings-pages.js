@@ -18,11 +18,11 @@ module.exports = async ({ page: main, sleep }) => {
     "What's on the map": ["Leave out", "Archive folder", "Hidden until picked", "Big maps only", "Date property", "Dates from files", "Markdown links"],
     "Idea Emergence levels": ["Home notes", "Map folders and tags", "Map collections", "Level 5 seats"],
     "Property names": ["Up", "Related", "Collections", "Rank", "Properties to plot"],
-    "Emoji labels": ["Base", "Column"],
+    "Tags and emojis": ["Tags", "Status tags", "Emoji labels", "Folder and tag emojis", "Emojis from tags", "Base", "Column"],
     "PKM Planet": ["Map image", "Creator's Continent image"] }, KEYS = Object.keys(WANT);
   const pages = await main.evaluate(() => !!app.setting.openPagePath); console.log('sub-pages:', pages, await main.title());
   await shot('main');
-  if (!pages) { const all = ['Rescan', ...KEYS.flatMap(k => k === 'Emoji labels' && WANT[k].length > 2 ? WANT[k] : [k, ...WANT[k]]), 'Finding your way', 'Way home note', 'Saved views folder']; ok('one long page, a heading for each section', J(await names()) === J(all), await names());
+  if (!pages) { const all = ['Rescan', ...KEYS.flatMap(k => k === 'Tags and emojis' && WANT[k].length > 2 ? WANT[k] : [k, ...WANT[k]]), 'Finding your way', 'Way home note', 'Saved views folder']; ok('one long page, a heading for each section', J(await names()) === J(all), await names());
     await shot('long'); }
   else {
     ok('the main page', J(await names()) === J(['Rescan', 'Your notes', ...KEYS.slice(0, 3), 'The maps', ...KEYS.slice(3), 'Finding your way', 'Way home note', 'Saved views folder']), await names());

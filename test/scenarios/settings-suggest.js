@@ -21,13 +21,13 @@ module.exports = async ({ page: main, sleep }) => {
     "What's on the map": ["Leave out", "Archive folder", "Hidden until picked", "Big maps only", "Date property"],
     "Idea Emergence levels": ["Home notes", "Map folders and tags", "Map collections"],
     "Property names": ["Up", "Related", "Collections", "Rank", "Properties to plot"],
-    "Emoji labels": ["Base", "Column"],
+    "Tags and emojis": ["Status tags", "Base", "Column"],
     "PKM Planet": ["Map image", "Creator's Continent image"] }, to = name => go((Object.entries(PAGES).find(([, l]) => l.includes(name)) || [''])[0]);
   // name, what to type, what must be offered, the setting, its value after Enter, something that isn't there
   const rows = [
     ['Leave out', 'zoodeep', 'Zoo/Deep', 'exclude', ['Zoo/Deep'], '#nosuchtag'], ['Leave out', '#zqal', '#zq/alpha', 'exclude', null, 'Nope/Folder'],
     ['Archive folder', 'zoodeep', 'Zoo/Deep', 'archive', 'Zoo/Deep', 'Nope'], ['Hidden until picked', 'zoo, c', 'Zoo, comma', 'packs', 'Zoo, comma', 'Nope'],
-    ['Big maps only', 'zoodeep', 'Zoo/Deep', 'privateFolders', ['Zoo/Deep'], 'Nope'], ['Date property', 'zrat', 'zrating', 'dateProps', ['zrating'], 'nosuchprop'],
+    ['Big maps only', 'zoodeep', 'Zoo/Deep', 'privateFolders', ['Zoo/Deep'], 'Nope'], ['Date property', 'zrat', 'zrating', 'dateProps', ['zrating'], 'nosuchprop'], ['Status tags', 'donei', 'doneish', 'statusTags', ['doneish'], 'nosuchend'],
     ['Base', 'zbas', 'Zoo/Zbase.base', 'emojiBase', 'Zoo/Zbase.base', null], ['Column', 'zf', 'formula.zf', 'emojiCol', 'formula.zf', 'formula.nope'],
     ['Up', 'zpar', 'zparent', 'upProps', ['zparent'], 'nosuchprop'], ['Related', 'zpar', 'zparent', 'relatedProps', ['zparent'], 'nosuchprop'], ['Collections', 'zpar', 'zparent', 'collectionProps', ['zparent'], 'nosuchprop'],
     ['Rank', 'zrat', 'zrating', 'rankProps', ['zrating'], 'nosuchprop'], ['Properties to plot', 'zrat', 'zrating', 'axisProps', ['zrating'], 'nosuchprop'],

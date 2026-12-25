@@ -1,7 +1,7 @@
 /* Maps of the Ideaverse: the map itself. Ported from the standalone HTML map (index.html) with its logic intact:
    the page's code runs inside the plugin's view, scoped to `root`, with Obsidian handling storage, events and notes. */
 import { Menu, Notice, Platform, sanitizeHTMLToDom, setIcon } from "obsidian";
-import { hasTag, isTag, parseDay } from "./scan.js";
+import { foldStatus, hasTag, isTag, parseDay, statusSet } from "./scan.js";
 import { LEAD_EMO, LINKHELP, LVGRAD, setCover } from "./spot.js";
 import { MK_CLASSIC, MK_DEFAULT, mkDefs, mkRender, mkSvg, mkValid } from "./mark.js";
 
@@ -249,13 +249,17 @@ const XA = new Float32Array(n), XT = new Float32Array(n), X = new Float32Array(n
 
 // ---------- ACE layout: columns sized by sqrt(count); subfolders split each column per level band ----------
 let aceArc = null;   // Gravity's ACE clock, rebuilt when the columns change
+const ROOTCOL = 5;   // more vault-root notes than this get a Root column
 let cols = [], lanes = pref("iv-lanes", "spread"), subOrder = pref("iv-suborder", "az");
 const subCmp = (p,q) => subOrder === "az" ? p[0].split("/").pop().localeCompare(q[0].split("/").pop(), undefined, {sensitivity:"base"}) : q[1].length - p[1].length;
 function layoutACE(){
   const AC = FOLD.filter(a => folders.includes(a));   // ACE folders first, then any others A–Z
+  // a few vault-root notes (Home Base) sit centered; more than that, and the root gets its own column at the end, in one lane, so they don't pile onto another folder's column
+  { let k = 0; for (let i = 0; i < n && k <= ROOTCOL; i++) if (vis[i] && N[i].ace === "(root)") k++; if (k > ROOTCOL) AC.push("(root)"); }
   const groups = {}; for (const a of AC) groups[a] = {};
   for (let i=0;i<n;i++) { if (!vis[i]) continue; const d = N[i];
     if (!groups[d.ace]) { XA[i] = WW/2 + (hash(d.path,13)-.5)*40; continue; }   // vault-root notes (Home Base) sit centered
+    if (d.ace === "(root)") { (groups[d.ace]["(root)"] ||= []).push(i); continue; }
     (groups[d.ace][d.sub] ||= []).push(i); }
   for (let q = AC.length-1; q >= 0; q--) if (!Object.keys(groups[AC[q]]).length) { delete groups[AC[q]]; AC.splice(q, 1); }   // drop columns a filter left empty
   const GAP_X = 60, MINW = 140;
@@ -373,7 +377,7 @@ layoutY();
 
 // ---------- Time layout: [No date] [Before start] [start → Full scale from, compressed] [Full scale from → today] ----------
 const ND = [0,110], COMP = 0.2;     // a compressed year is a fifth of a full-scale year
-let X0T = 170, ER = null, AR = null, AFW = 0;   // AR: the "After <end>" strip at the right           // ER: the "Before <start>" strip, when any note is older than the timeline's start
+let X0T = 170, ER = null, AR = null, AFW = 0, ARLATER = false;   // AR: the "After <end>" strip at the right           // ER: the "Before <start>" strip, when any note is older than the timeline's start
 let TF = 0, TS = 0, UT = 1;
 const units = v => v < TS ? (v - TF)/YEAR*COMP : (TS - TF)/YEAR*COMP + (v - TS)/YEAR;
 const xTime = v => X0T + units(v)/UT * (WW - X0T - AFW);
@@ -398,8 +402,8 @@ function layoutTime(){ const WIN = winTL();
   let tmin = Infinity; for (let i=0;i<n;i++) if (TV[i] < tmin && (vis[i] || !(yrOn() || (WIN && !YRALL)))) tmin = TV[i];
   ER = tmin < TF ? [140, 300] : null; X0T = ER ? 340 : 170;
   const TE = WIN ? winEnd() : yrv(curV()) && YR1 < NOW_Y ? Date.UTC(YR1 + 1, 0, 1) : T1; UT = WIN ? Math.max(units(TE), 1e-9) : Math.max(units(TE), .5);
-  let tmax = -Infinity; if (TE < T1) for (let i=0;i<n;i++) if (vis[i] && TV[i] >= TE && TV[i] > tmax) tmax = TV[i];
-  AR = isFinite(tmax) ? [WW - 160, WW] : null; AFW = AR ? 190 : 0;
+  let tmax = -Infinity; for (let i=0;i<n;i++) if (vis[i] && TV[i] >= TE && TV[i] > tmax) tmax = TV[i];   // with the years at their end, notes dated after the timeline (a future start date) get the strip too, not a spot off the map
+  AR = isFinite(tmax) ? [WW - 160, WW] : null; AFW = AR ? 190 : 0; ARLATER = TE >= T1;
   const d1 = dayFull();
   for (let i=0;i<n;i++) { const j = hash(N[i].path, 13);
     if (isNaN(TV[i])) XT[i] = ND[0] + 8 + j*(ND[1]-ND[0]-16);
@@ -484,7 +488,7 @@ function layoutSpace(){
   for (const r of ROWS) { r.c0 = c + (c ? g : 0); c += r.n/total; r.c1 = c - (c < .999 ? g : 0); }
   for (let i=0;i<n;i++) { const r = at.get(rowKey(i)) || ROWS[0]; YST[i] = r ? r.y0 + (YE[i]/WH)*(r.y1 - r.y0) : YE[i]; YSC[i] = r ? r.c0 + (YE[i]/WH)*(r.c1 - r.c0) : .5; }
 }
-const rowName = k => k === "\u0000arch" ? "Archive" : k === "\u0000root" ? "Root" : k === "+" ? "+" : ACE_SYM[k] ? ACE_SYM[k][0] + " " + ACE_SYM[k][1].replace(/[()]/g, "") : k;
+const rowName = k => k === "\u0000arch" ? "Archive" : k === "\u0000root" || k === "(root)" ? "Root" : k === "+" ? "+" : ACE_SYM[k] ? ACE_SYM[k][0] + " " + ACE_SYM[k][1].replace(/[()]/g, "") : k;
 
 // ---------- hit-test grid ----------
 const CELL = 24; let grid = new Map();
@@ -1264,7 +1268,9 @@ let tmBy = pref("iv-tmby", "folders") === "tags" ? "tags" : "folders", TMOFF = n
 const tmTagsOn = () => tmBy === "tags" && HASTAGS;
 // Bookshelf and Chord by tags: show nested tags too (Bookshelf: a labelled run per nested tag; Chord: an arc per nested tag, grouped by family)
 let TAGNEST = pref("iv-tagnest", false) === true;
-function tmTag(i){ const ts = N[i].tags; if (!ts || !ts.length) return TMOFF.has("") ? null : ""; for (const t of ts) if (!TMOFF.has(t.split("/")[0].toLowerCase())) return t; return null; }
+// Status tags (Settings): a last level like 🟥 folds into the tag above it, so #input/video/🟥 groups with #input/video when tags are nested
+const STAG = statusSet(host.statusTags ? host.statusTags() : []);
+function tmTag(i){ const ts = N[i].tags; if (!ts || !ts.length) return TMOFF.has("") ? null : ""; for (const t of ts) if (!TMOFF.has(t.split("/")[0].toLowerCase())) return STAG.size ? foldStatus(t, STAG) : t; return null; }
 tagHide = { on: () => { if (!HASTAGS || !TMOFF.size) return false; try { const v = curV(); return (v === "treemap" && tmBy === "tags") || (v === "shelf" && shelfSort === "tag") || (v === "chord" && chordBy === "tags"); } catch (e) { return false; /* still starting up */ } }, hid: i => tmTag(i) == null };
 const tagOf = i => tmTag(i) || "", tagTop = i => tagOf(i).split("/")[0], tagSub = i => tagOf(i).split("/")[1] || "";
 let chordBy = ["time", "tags"].includes(pref("iv-chordby", "folders")) && (pref("iv-chordby", "folders") !== "tags" || HASTAGS) ? pref("iv-chordby", "folders") : "folders";   // Chord, Corona and Tesla: arcs by folder, or by year (clockwise from 12 o'clock)
@@ -4865,7 +4871,7 @@ function render(){
       for (const L of LEVELS) { const b = bandY[L.lv], y0 = sy(b.y0), y1 = sy(b.y1); if (y1 < 0 || y0 > H) continue;
         c.bands[L.lv].forEach((s, j) => { const a = sx(s.x0), e = sx(s.x1); if (e < 0 || a > W) return;
           if (j) { ctx.strokeStyle = css.line; ctx.globalAlpha = .6; ctx.beginPath(); ctx.moveTo(Math.round(a)+.5, y0); ctx.lineTo(Math.round(a)+.5, y1); ctx.stroke(); ctx.globalAlpha = 1; }
-          if (e - a > 56) { ctx.font = `500 10px ${css.mono}`; ctx.fillStyle = css.muted; ctx.textBaseline = "top";
+          if (e - a > 56 && s.name !== "(root)") { ctx.font = `500 10px ${css.mono}`; ctx.fillStyle = css.muted; ctx.textBaseline = "top";
             const nm = s.name.split("/").pop(), lbl = ctx.measureText(nm).width > e-a-8 ? nm.slice(0, Math.max(3, Math.floor((e-a-8)/6.5)))+"…" : nm;
             ctx.fillText(lbl, a+4, Math.max(y0+3, 4)); ctx.textBaseline = "alphabetic"; }
         });
@@ -5086,7 +5092,7 @@ function gravityLabels(){
   if (mode === "time") {
     at("No date", ND[1]/2, `500 11px ${css.mono}`, css.muted, 1.06);
     if (ER) at(winTL() ? "Earlier" : `Before ${fromY}`, (ER[0] + ER[1])/2, `500 11px ${css.mono}`, css.muted, 1.06);
-    if (AR) at(winTL() ? "Later" : `After ${YR1}`, (AR[0] + AR[1])/2, `500 11px ${css.mono}`, css.muted, 1.06);
+    if (AR) at(winTL() || ARLATER ? "Later" : `After ${YR1}`, (AR[0] + AR[1])/2, `500 11px ${css.mono}`, css.muted, 1.06);
     const fw = k * dayFull() * 365 * GR / WW * aS();   // rough on-screen arc length of a full year
     for (let yr = fromY; yr <= yrEnd(); yr++) { const comp = yr < fullY; if (comp && yr % 5 && yr !== fromY) continue;
       const mid = xTime(Date.UTC(yr, comp ? 0 : 6, comp ? 1 : 1));
@@ -5096,7 +5102,7 @@ function gravityLabels(){
     let lastA = -9; for (const tk of propTicks()) { const a = angOf(xOfU(tk.u)); if (a - lastA < .09) continue; lastA = a;
       at(tk.label, xOfU(tk.u), tk.major ? `${css.dw} 15px ${css.display}` : `500 10.5px ${css.mono}`, tk.major ? css.ink : css.muted, 1.07); }
   } else for (const c of cols) {
-    const name = ACE_SYM[c.ace] ? ACE_SYM[c.ace][0] + " " + ACE_SYM[c.ace][1] : c.ace;
+    const name = ACE_SYM[c.ace] ? ACE_SYM[c.ace][0] + " " + ACE_SYM[c.ace][1] : c.ace === "(root)" ? "Root" : c.ace;
     at(name, (c.x0 + c.x1)/2, `${css.dw} 18px ${css.display}`, css.ink, 1.08); }
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
 }
@@ -5311,7 +5317,7 @@ function axisLabels(){
       const bx = sx(ER[0]) + 4, bt = winTL() ? "Earlier" : `Before ${fromY}`;
       if (strip(bt, bx)) compX = bx;
       else { ctx.font = small; ctx.lineWidth = 5; ctx.strokeStyle = css.bg; ctx.fillStyle = css.muted; ctx.strokeText(bt, bx, yTop + 16); ctx.fillText(bt, bx, yTop + 16); } }
-    if (AR && sx(AR[0]) < W - 30) put(winTL() ? "Later" : `After ${YR1}`, sx(AR[0]) + 4, small, css.muted);   /* the right-hand strip mirrors "Earlier" (0.9.17) */
+    if (AR && sx(AR[0]) < W - 30) put(winTL() || ARLATER ? "Later" : `After ${YR1}`, sx(AR[0]) + 4, small, css.muted);   /* the right-hand strip mirrors "Earlier" (0.9.17) */
     if (BYMT && CAPHID.size) { ctx.font = small; for (const [k_, h_] of CAPHID) { const x = sx(xTime(k_ + DAY/2)); if (x < 0 || x > W) continue; const t_ = `+${h_.toLocaleString()} more`; const w_ = ctx.measureText(t_).width; if (k * dayFull() < w_ + 6) continue; ctx.fillStyle = css.muted; ctx.globalAlpha = .75; ctx.fillText(t_, x - w_/2, yTop + 16); ctx.globalAlpha = 1; } }
     if (winTL()) { const tks = winTicks(); let lx = lastX; for (const tk of tks) { const x = sx(xTime(tk.t)) + 3; if (x > W || x < -80) continue; const f_ = tk.major ? `${css.dw} 16px ${css.display}` : small; ctx.font = f_; const w_ = ctx.measureText(tk.label).width; if (x < lx + 10) continue; put(tk.label, x, f_, tk.major ? css.ink : css.muted); lx = x + w_; } } else {
     const fw = k * dayFull() * 365, cw = fw * COMP;   // on-screen widths of a full and a compressed year
@@ -5358,7 +5364,7 @@ function axisLabels(){
       else nw = sw;
     } else {
       ctx.font = `${css.dw} 20px ${css.display}`;
-      let nm = c.ace; const room = x1 - x0 - 10;   // a narrow column shortens its name rather than running into the next one
+      let nm = c.ace === "(root)" ? "Root" : c.ace; const room = x1 - x0 - 10;   // a narrow column shortens its name rather than running into the next one
       if (ctx.measureText(nm).width > room) { while (nm.length > 1 && ctx.measureText(nm + "…").width > room) nm = nm.slice(0, -1); nm += "…"; }
       ctx.strokeText(nm, x0 + 4, y); ctx.fillText(nm, x0 + 4, y);
       nw = ctx.measureText(nm).width;
