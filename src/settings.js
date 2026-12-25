@@ -1,10 +1,10 @@
 import { PluginSettingTab, Setting, TFolder, debounce, normalizePath } from "obsidian";
-import { DEFAULTS, dateKeys } from "./scan.js";
+import { DEFAULTS, dateKeys, isTag } from "./scan.js";
 import { BaseQ } from "./baseq.js";
 import { FieldSuggest, VaultNames, closeLists, notIn } from "./suggest.js";
 import { setSavedFolder } from "./savedfile.js";
 
-const list = v => String(v || "").split(/[\n,]/).map(s => s.trim()).filter(Boolean).map(s => normalizePath(s)).filter(s => s && s !== "/");
+const list = v => String(v || "").split(/[\n,]/).map(s => s.trim()).filter(Boolean).map(s => isTag(s) ? s.replace(/\/+$/, "") : normalizePath(s)).filter(s => s && s !== "/");   // folders, and #tags kept as written
 const one = v => { const s = String(v || "").trim(), f = s ? normalizePath(s) : ""; return f === "/" ? "" : f; };   // one folder, its name kept whole (commas too)
 const words = v => v.split(",").map(x => x.trim()).filter(Boolean);
 const LINES = /[\n,]/, COMMAS = /,/;
@@ -61,8 +61,11 @@ export class MapsSettingTab extends PluginSettingTab {
       st[area ? "addTextArea" : "addText"](c => { box = c.setPlaceholder(hint).setValue(value()); if (whole) for (const on of ["change", "blur"]) c.inputEl.addEventListener(on, () => { if (c.inputEl.ownerDocument.hasFocus()) done(); }); else c.onChange(change); new FieldSuggest(this.app, c.inputEl, choices, change, sep); });
       warn(st, check(st)); return whole ? done : shown && shown(st, () => warn(st, check(st))); });
     const set = (key, read, then = again) => v => { S()[key] = read(v); this.changed(key); then(); }, quiet = () => {};   // quiet: read when it's needed, so nothing to do now
-    const folderList = (name, desc, key) => field(name, desc, { area: true, hint: "Folder/path, one per line", value: () => (S()[key] || []).join("\n"), set: set(key, list), choices: () => has.folders(), sep: LINES,
-      check: () => missing(notIn(S()[key] || [], has.folders())) });
+    // folders and #tags (a tag counts if it or a tag nested under it is used)
+    const places = () => [...has.folders(), ...(has.tags() || [])];
+    const lost = l => { const tags = has.tags(); return [...notIn(l.filter(v => !isTag(v)), has.folders()), ...(tags ? notIn(l.filter(isTag), tags) : [])]; };
+    const folderList = (name, desc, key) => field(name, desc, { area: true, hint: "Folder/path or #tag, one per line", value: () => (S()[key] || []).join("\n"), set: set(key, list), choices: places, sep: LINES,
+      check: () => missing(lost(S()[key] || [])) });
     const folderOne = (name, desc, key) => field(name, desc, { hint: "Folder/path", value: () => S()[key] || "", set: set(key, one), choices: () => has.folders(), check: () => missing(S()[key] ? notIn([S()[key]], has.folders()) : []) });
     // property names, split by commas; the names the plugin starts with don't count as missing
     const props = (name, desc, key, def, { hint, now, then, numbers } = {}) => field(name, desc, { hint: hint || def.join(", "), value: () => (now ? now() : S()[key] && S()[key].length ? S()[key] : def).join(", "),
@@ -70,20 +73,20 @@ export class MapsSettingTab extends PluginSettingTab {
     const fileOne = (name, desc, key, hint, ...ext) => field(name, desc, { hint, value: () => S()[key] || "", set: set(key, one, quiet), choices: () => has.files(...ext), check: () => missing(S()[key] && !has.isFile(S()[key]) ? [S()[key]] : []) });
     const toggle = (name, desc, value, key) => row(name, desc, st => { st.addToggle(t => t.setValue(value()).onChange(async v => { S()[key] = v; await save(key); })); });
 
-    const onMap = page("What's on the map", "Folders to leave out, and dates.", [
-      folderList("Leave out", "Folders left off the map entirely (templates, system folders).", "exclude"),
+    const onMap = page("What's on the map", "Folders and tags to leave out, and dates.", [
+      folderList("Leave out", "Folders or #tags left off the map entirely (templates, system folders).", "exclude"),
       folderOne("Archive folder", "An old archive shown as its own layer. Its links never lift notes outside it.", "archive"),
       folderOne("Hidden until picked", "A folder that's on the map but switched off by default, and never scored against the rest (for example, imported learning packs).", "packs"),
-      folderList("Big maps only", "Private folders: only their maps (Level 3 and up) appear.", "privateFolders"),
+      folderList("Big maps only", "Private folders or #tags: only their maps (Level 3 and up) appear.", "privateFolders"),
       props("Date property", "The property that says when a note was made, in any capitalization (created, Created, CREATED). The first one a note has wins; the list starts with the common names (created, createdAt, date created… and date last), and you can add your own or reorder them. Reads 2024-05-01, [[2024-05-01]], 2024-05-01T09:30, May 1, 2024 and more; a month or year alone (2024-05, 2024) counts as its first day. Rescan after changing.", "dateProps", ["created"], { hint: "created, createdAt, date created", now: () => dateKeys(S()), then: quiet }),
       toggle("Dates from files", "A note with no date property and no date in its name is placed by when its file was made. File dates change when notes are copied, synced, restored or checked out with git; if that's your vault, turn this off and list your own date property above instead.", () => S().fileDates !== false, "fileDates"),
       toggle("Markdown links", "Also count markdown-style links to notes, [text](folder/Note.md), the kind some tools write. Off by default: most vaults link with [[wikilinks]].", () => !!S().mdLinks, "mdLinks") ]);
 
     const colls = () => has.linkedFrom(S().collectionProps && S().collectionProps.length ? S().collectionProps : ["collections"]);
     const levels = page("Idea Emergence levels", "Home notes, and what counts as a map.", [
-      field("Home notes", "Always Level 5. Note names, one per line.", { area: true, hint: "Home", value: () => (S().homeNotes || []).join("\n"), set: set("homeNotes", list), sep: LINES,
-        choices: () => has.noteNames(), check: () => missing(notIn(S().homeNotes || [], has.noteNames())) }),
-      folderList("Map folders", "Every note in these folders counts as a map (Level 3 or higher). Notes with MOC in the title, or made mostly of links, count too.", "mapFolders"),
+      field("Home notes", "Always Level 5. Note names or #tags, one per line.", { area: true, hint: "Home", value: () => (S().homeNotes || []).join("\n"), set: set("homeNotes", list), sep: LINES,
+        choices: () => [...has.noteNames(), ...(has.tags() || [])], check: () => { const l = S().homeNotes || []; return missing([...notIn(l.filter(v => !isTag(v)), has.noteNames()), ...lost(l.filter(isTag))]); } }),
+      folderList("Map folders and tags", "Every note in these folders, or tagged with one of these #tags (or a tag nested under it, #map/draft), counts as a map (Level 3 or higher). Notes with MOC in the title, or made mostly of links, count too.", "mapFolders"),
       field("Map collections", "Notes listed in these collections (Property names → Collections) count as maps.", { hint: "Maps, Views", value: () => (S().mapCollections || []).join(", "), set: set("mapCollections", list), choices: () => colls(), sep: COMMAS,
         check: () => missing(notIn(S().mapCollections || [], [...colls(), ...DEFAULTS.mapCollections])) }),
       row("Level 5 seats", "How many top-scoring notes join the home notes at Level 5. 0 scales with the size of the vault.", st => { const put = set("l5Top", v => { const n = parseInt(v, 10); return isFinite(n) && n > 0 ? n : 0; }); st.addText(t => t.setPlaceholder("0").setValue(String(S().l5Top || 0)).onChange(put)); }) ]);
@@ -106,7 +109,7 @@ export class MapsSettingTab extends PluginSettingTab {
       row("Rescan", "Changes here take effect on the next scan. The map also offers a rescan when notes change.", st => { st.addButton(b => b.setButtonText("Rescan now").setCta().onClick(() => { void p.rescan(); })); }),
       group("Your notes", [onMap, levels, names]), group("The maps", [emojis, planet]), group("Finding your way", [
         // filled in with the note it heads for now, so it's clear what goes here
-        field("Way home note", "The note Display → Show the way home heads for, unless you pick another on the map. A note name (or its path). Left empty, it's your first home note.", { hint: "Home", value: () => S().wayHome || (S().homeNotes || [])[0] || "Home", set: set("wayHome", v => v.trim(), quiet), choices: () => has.notes(),
+        field("Way home note", "The note Display → Show the way home heads for, unless you pick another on the map. A note name (or its path). Left empty, it's your first home note.", { hint: "Home", value: () => S().wayHome || (S().homeNotes || []).find(h => !isTag(h)) || "Home", set: set("wayHome", v => v.trim(), quiet), choices: () => has.notes(),
           check: () => { const w = (S().wayHome || "").replace(/\.md$/i, ""); return missing(w && notIn([w], [...has.noteNames(), ...has.files("md").map(f => f.replace(/\.md$/i, ""))]).length ? [S().wayHome] : []); } }),
         field("Saved views folder", "The folder that keeps your saved views and tours (one JSON file, updated as you save). Left empty, the map asks before your first save. Use / for the vault root. Each folder has its own views: one with no views file starts with a copy of yours, and one that has a file opens that. Pick the old folder again to go back.", { hint: "Folder/path", value: () => S().viewsFolder || "", whole: true, set: v => { const f = v.trim() === "/" ? "/" : one(v); if (f !== (S().viewsFolder || "")) void setSavedFolder(p, f); }, choices: () => ["/", ...has.folders()],
           check: () => S().viewsFolder && S().viewsFolder !== "/" && notIn([S().viewsFolder], has.folders()).length ? `Not found in this vault: ${S().viewsFolder}. Your next save makes it.` : "" }) ]) ];

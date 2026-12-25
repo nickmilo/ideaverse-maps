@@ -37,6 +37,9 @@ export class VaultNames {
   folders() { return az(this.app.vault.getAllLoadedFiles().filter(f => f instanceof TFolder && f.path !== "/").map(f => f.path)); }
   files(...ext) { return az(this.app.vault.getFiles().filter(f => ext.includes(low(f.extension))).map(f => f.path)); }
   isFile(path) { return this.app.vault.getAbstractFileByPath(path) instanceof TFile; }
+  /** Every tag, and the tags above nested ones (#map for #map/draft). null: this Obsidian doesn't say (getTags isn't in the public API). */
+  tags() { const mc = this.app.metadataCache; if (typeof mc.getTags !== "function") return null;
+    return az(Object.keys(mc.getTags() || {}).flatMap(t => t.split("/").map((_, i, a) => a.slice(0, i + 1).join("/")))); }
   noteNames() { return az(this.app.vault.getMarkdownFiles().map(f => f.basename)); }
   /** Notes by name, or by path where two share a name. */
   notes() { const fs = this.app.vault.getMarkdownFiles(), n = new Map(); for (const f of fs) n.set(low(f.basename), (n.get(low(f.basename)) || 0) + 1);

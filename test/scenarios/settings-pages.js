@@ -16,7 +16,7 @@ module.exports = async ({ page: main, sleep }) => {
   const names = () => page.evaluate(() => { const c = [...document.querySelectorAll('.vertical-tab-content')].filter(e => e.getClientRects().length).pop(); return [...c.querySelectorAll('.setting-item-name')].filter(e => e.getClientRects().length && e.textContent).map(e => e.textContent); });
   const WANT = {
     "What's on the map": ["Leave out", "Archive folder", "Hidden until picked", "Big maps only", "Date property", "Dates from files", "Markdown links"],
-    "Idea Emergence levels": ["Home notes", "Map folders", "Map collections", "Level 5 seats"],
+    "Idea Emergence levels": ["Home notes", "Map folders and tags", "Map collections", "Level 5 seats"],
     "Property names": ["Up", "Related", "Collections", "Rank", "Properties to plot"],
     "Emoji labels": ["Base", "Column"],
     "PKM Planet": ["Map image", "Creator's Continent image"] }, KEYS = Object.keys(WANT);

@@ -1,7 +1,7 @@
 /* Maps of the Ideaverse: the map itself. Ported from the standalone HTML map (index.html) with its logic intact:
    the page's code runs inside the plugin's view, scoped to `root`, with Obsidian handling storage, events and notes. */
 import { Menu, Notice, Platform, sanitizeHTMLToDom, setIcon } from "obsidian";
-import { parseDay } from "./scan.js";
+import { hasTag, isTag, parseDay } from "./scan.js";
 import { LEAD_EMO, LINKHELP, LVGRAD, setCover } from "./spot.js";
 import { MK_CLASSIC, MK_DEFAULT, mkDefs, mkRender, mkSvg, mkValid } from "./mark.js";
 
@@ -7925,7 +7925,8 @@ dbg.__ivTours = { list: () => tours, run: () => tourRun && {name: tourRun.t.name
 const LN = x => Math.log1p(x), f2 = x => (Math.round(x*100)/100).toFixed(2);
 const MAP_FOLDERS = (D.settings && D.settings.map_folders) || ["Atlas/Maps"], MAP_COLLS = (D.settings && D.settings.map_collections) || ["Maps", "Views"];   // from scanner.py settings
 function mapWhy(d){
-  const mf = MAP_FOLDERS.find(f => d.path === f || d.path.startsWith(f + "/")); if (mf) return `it lives in ${mf}, a maps folder`;
+  const mt = MAP_FOLDERS.find(f => isTag(f) && hasTag(d.tags, f)); if (mt) return `it's tagged ${mt}, a maps tag`;
+  const mf = MAP_FOLDERS.find(f => !isTag(f) && (d.path === f || d.path.startsWith(f + "/"))); if (mf) return `it lives in ${mf}, a maps folder`;
   if (/\bMOC\b/.test(d.title)) return "“MOC” is in its title";
   const c = (d.collections || []).map(x => x.toLowerCase()), mc = MAP_COLLS.find(m => c.includes(m.toLowerCase()));
   if (mc) return `it's in the ${mc} collection`;

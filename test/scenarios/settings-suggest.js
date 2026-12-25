@@ -19,13 +19,13 @@ module.exports = async ({ page: main, sleep }) => {
   const type = async (l, text) => { await page.evaluate(() => { const a = document.activeElement; if (a) a.blur(); }); await l.scrollIntoViewIfNeeded(); await l.click(); await l.fill(''); await sleep(100); await page.keyboard.type(text, { delay: 15 }); };
   const PAGES = {
     "What's on the map": ["Leave out", "Archive folder", "Hidden until picked", "Big maps only", "Date property"],
-    "Idea Emergence levels": ["Home notes", "Map folders", "Map collections"],
+    "Idea Emergence levels": ["Home notes", "Map folders and tags", "Map collections"],
     "Property names": ["Up", "Related", "Collections", "Rank", "Properties to plot"],
     "Emoji labels": ["Base", "Column"],
     "PKM Planet": ["Map image", "Creator's Continent image"] }, to = name => go((Object.entries(PAGES).find(([, l]) => l.includes(name)) || [''])[0]);
   // name, what to type, what must be offered, the setting, its value after Enter, something that isn't there
   const rows = [
-    ['Leave out', 'zoodeep', 'Zoo/Deep', 'exclude', ['Zoo/Deep'], 'Nope/Folder'],
+    ['Leave out', 'zoodeep', 'Zoo/Deep', 'exclude', ['Zoo/Deep'], '#nosuchtag'], ['Leave out', '#zqal', '#zq/alpha', 'exclude', null, 'Nope/Folder'],
     ['Archive folder', 'zoodeep', 'Zoo/Deep', 'archive', 'Zoo/Deep', 'Nope'], ['Hidden until picked', 'zoo, c', 'Zoo, comma', 'packs', 'Zoo, comma', 'Nope'],
     ['Big maps only', 'zoodeep', 'Zoo/Deep', 'privateFolders', ['Zoo/Deep'], 'Nope'], ['Date property', 'zrat', 'zrating', 'dateProps', ['zrating'], 'nosuchprop'],
     ['Base', 'zbas', 'Zoo/Zbase.base', 'emojiBase', 'Zoo/Zbase.base', null], ['Column', 'zf', 'formula.zf', 'emojiCol', 'formula.zf', 'formula.nope'],
@@ -33,7 +33,7 @@ module.exports = async ({ page: main, sleep }) => {
     ['Rank', 'zrat', 'zrating', 'rankProps', ['zrating'], 'nosuchprop'], ['Properties to plot', 'zrat', 'zrating', 'axisProps', ['zrating'], 'nosuchprop'],
     ['Map image', 'zpic', 'Zoo/Zpic.png', 'planetImage', 'Zoo/Zpic.png', 'Nope.png'], ["Creator's Continent image", 'zpic', 'Zoo/Zpic.png', 'creatorImage', 'Zoo/Zpic.png', 'Nope.png'],
     ['Way home note', 'quokk', 'Quokka', 'wayHome', 'Quokka', 'Nope Note'], ['Saved views folder', 'zoodeep', 'Zoo/Deep', 'viewsFolder', 'Zoo/Deep', 'Nope'], ['Home notes', 'quokk', 'Quokka', 'homeNotes', ['Quokka'], 'Nope Note'],
-    ['Map folders', 'zoodeep', 'Zoo/Deep', 'mapFolders', ['Zoo/Deep'], 'Nope'] ];
+    ['Map folders and tags', '#zqal', '#zq/alpha', 'mapFolders', null, 'Nope'] ];
   const left = (name, l) => name === 'Saved views folder' ? l.blur() : null;   // that one is saved once you leave it
   for (const [name, typed, want, key, val, gone] of rows) { await to(name); const l = F(name); if (name === 'Column') await F('Base').fill('Zoo/Zbase.base'); await type(l, typed); const got = await items(want); if (name === 'Archive folder') await shot('one'); if (name === 'Home notes') await shot('list');
     ok(`${name}: "${typed}" offers ${want}`, got.includes(want), got.slice(0, 6)); if (!got.includes(want)) continue;
@@ -48,8 +48,8 @@ module.exports = async ({ page: main, sleep }) => {
   await lo.fill('zo\nZoo/Deep'); await lo.press('Control+Home'); await page.keyboard.press('End'); await page.keyboard.type('o'); await items('Zoo'); await page.keyboard.press('Enter'); await sleep(200); ok('a pick fills its own line only', (await lo.inputValue()) === 'Zoo\nZoo/Deep', await lo.inputValue());
   await to('Up'); const up = F('Up'); await type(up, 'up, zpar, related'); for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowLeft'); await page.keyboard.type('e'); await items('zparent'); await page.keyboard.press('Enter'); await sleep(200); ok('a pick fills its own name between commas', (await up.inputValue()) === 'up, zparent, related', await up.inputValue());
   // clicking into a list: the list that opens is for the line clicked, not where the cursor was
-  await to('Leave out'); await lo.fill('Zoo\nzoodee'); await lo.press('Control+Home'); await lo.blur(); await sleep(500); await lo.evaluate(e => e.scrollIntoView({ block: 'center' })); await sleep(300); {   // centered: a phone's settings header covers the top
-    const b = await lo.boundingBox(), y = await lo.evaluate(e => { const c = getComputedStyle(e); return parseFloat(c.paddingTop) + 1.5 * (parseFloat(c.lineHeight) || 1.2 * parseFloat(c.fontSize)); }); const hit = await lo.evaluate((e, [x, y]) => e.ownerDocument.elementFromPoint(x, y) === e, [b.x + 60, b.y + y]); if (!hit) console.log('the click misses the field'); await page.mouse.click(b.x + 60, b.y + y); } { const got = await items('Zoo/Deep'); ok('a click offers for the line clicked', got.includes('Zoo/Deep'), got); }
+  await to('Leave out'); await lo.fill('Zoo\n#zqalp'); await lo.press('Control+Home'); await lo.blur(); await sleep(500); await lo.evaluate(e => e.scrollIntoView({ block: 'center' })); await sleep(300); {   // centered: a phone's settings header covers the top
+    const b = await lo.boundingBox(), y = await lo.evaluate(e => { const c = getComputedStyle(e); return parseFloat(c.paddingTop) + 1.5 * (parseFloat(c.lineHeight) || 1.2 * parseFloat(c.fontSize)); }); const hit = await lo.evaluate((e, [x, y]) => e.ownerDocument.elementFromPoint(x, y) === e, [b.x + 60, b.y + y]); if (!hit) console.log('the click misses the field'); await page.mouse.click(b.x + 60, b.y + y); } { const got = await items('#zq/alpha'); ok('a click offers for the line clicked', got.includes('#zq/alpha'), got); }
   // leaving a field just as its list is due: no list may stay behind (Column reads its base first, so its list always comes a moment later)
   await to('Base'); await F('Base').fill('Zoo/Zbase.base'); for (const n of ['Column', 'Leave out', 'Up']) { await to(n); await F(n).fill('z'); await F(n).fill(''); await F(n).evaluate(e => { e.blur(); e.focus(); e.blur(); }); await sleep(900); ok(`${n}: no list left behind`, !(await now()).length, await now()); }
   // a whole name, typed out: Enter keeps it

@@ -33,6 +33,7 @@ export class FolderPicker extends FuzzySuggestModal {
 import { UI, buildUI } from "./ui.js";
 import { mountMap } from "./mapApp.js";
 import { spotInfo, spotRender, spotSub } from "./spot.js";
+import { isTag } from "./scan.js";
 import { PLANET_IMG } from "./planet.js";
 import { CREATOR_IMG } from "./creator.js";
 
@@ -191,7 +192,7 @@ export async function mountInto(owner, el, opts) {
     frontmatter: (path) => { const f = app.vault.getAbstractFileByPath(path); return f instanceof TFile ? (app.metadataCache.getFileCache(f)?.frontmatter || null) : null; },
     resource: (link, from) => { if (!link) return null; const f = app.metadataCache.getFirstLinkpathDest(link, from || "") || app.vault.getAbstractFileByPath(normalizePath(link)); return f instanceof TFile ? app.vault.getResourcePath(f) : null; },
     // Show the way home: the note it heads for by default (Settings), if one is set
-    wayHome: () => plugin.settings.wayHome || (plugin.settings.homeNotes || [])[0] || "",
+    wayHome: () => plugin.settings.wayHome || (plugin.settings.homeNotes || []).find(h => !isTag(h)) || "",
     // filter by a base's view: every base in the vault with its views, and the notes a view holds (read from the .base file; see baseq.js)
     baseList: async () => { const q = plugin.baseQ || (plugin.baseQ = new BaseQ(app)); const list = q.listBases();
       for (const b of list) { const r = await q.readBase(b.path); b.err = r ? r.err || null : "the file"; b.views = r ? r.views.map(v => ({ name: v.name, type: v.type, err: v.err, ctx: v.ctx })) : []; } return list; },
