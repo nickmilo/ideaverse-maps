@@ -2705,7 +2705,7 @@ const CKX_LABELS = [["mirror", "Rear-view mirror"], ["rear", "Rear scope"], ["ca
 const ckLook = (P, T) => { const dx = T[0] - P[0], dy = T[1] - P[1], dz = T[2] - P[2]; return [Math.atan2(dx, dz), Math.atan2(dy, Math.hypot(dx, dz))]; };
 const ckCol = lv => lv >= 3 ? GRAD[lv][0] : lv === 2 ? "#9fc0d8" : "#7a8494";
 function ckCentre(){ if (sel >= 0 && vis[sel]) return sel; let b = -1; for (let i = 0; i < n; i++) if (vis[i] && (b < 0 || N[i].score > N[b].score)) b = i; return b; }
-function ckBuild(c){ CK.c = c; CK.items = []; CK.lock = -1; CK.sug = -1; CK.v = 0; CK.auto = false; CK.trav = 0; CK.t0 = win.performance.now();
+function ckBuild(c){ CK.c = c; CK.items = []; CK.lock = -1; CK.sug = -1; CK.v = 0; CK.zl = 0; CK.auto = false; CK.trav = 0; CK.t0 = win.performance.now();
   const sf = CKW === "sf" ? ckSF() : null;
   let gl = null; if (!sf) { CK.glide = null; if ((CK.arrV || 0) > 150) { ckUpright(); const v = Math.min(CK.arrV, 1500), dur = 1.8, s_ = v * dur / 3, fw = ckFwd(); gl = { P0: CK.P.slice(), fw, s: s_, dur, t0: win.performance.now() }; } else { CK.P = [0, 0, 0]; CK.yaw = 0; CK.pitch = 0; } CK.arrV = 0; }   /* 0.8.169: a flown arrival in Links no longer snaps the ship home; it glides on and the new links gather ahead */
   else if (c >= 0 && xOn()) { const T = [sf.P[3 * c], sf.P[3 * c + 1], sf.P[3 * c + 2]];   /* laid out by an extension (0.9.144, 0.9.147): the galaxy seen from above, as on the Chart; first the whole of it, then over the note, still looking down */
@@ -2963,12 +2963,15 @@ function ckEl(){ if (CK.el) return; const m = cv.parentElement; const el = doc.c
     c_.addEventListener("pointerup", () => { if (dj >= 0) { c_.draggable = false; dj = -1; } }, { capture: true });
     c_.addEventListener("dragstart", e => { if (dj < 0 || !e.dataTransfer) { e.preventDefault(); return; } e.dataTransfer.setData("text/plain", wl(dj)); e.dataTransfer.effectAllowed = "all"; gh = doc.body.createDiv({ cls: "ivm-ldghost", text: "🔗 " + N[dj].title }); e.dataTransfer.setDragImage(gh, -8, -8); });
     c_.addEventListener("dragend", () => { c_.draggable = false; dj = -1; if (gh) { gh.remove(); gh = null; } }); }
-  c_.addEventListener("pointerdown", e => { if (CK.edit) { ckEditClose(); return; } if (e.button !== 0) return; CK.drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, star: CK.starHov };   /* the star under the pointer as you press: it stops being "hovered" the moment a press starts (0.8.109 fix) */ c_.setPointerCapture(e.pointerId); });
+  c_.addEventListener("pointerdown", e => { if (CK.edit) { ckEditClose(); return; } if (e.button === 2) { CK.drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, orbit: true }; c_.setPointerCapture(e.pointerId); return; } if (e.button !== 0) return; CK.drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, star: CK.starHov };   /* the star under the pointer as you press: it stops being "hovered" the moment a press starts (0.8.109 fix) */ c_.setPointerCapture(e.pointerId); });
   c_.addEventListener("pointermove", e => { const d = CK.drag; if (!d) { const h_ = ckHit(e.offsetX, e.offsetY); CK.hovS = ckSideHit(e.offsetX, e.offsetY); { let b_ = -1, bd = 64; for (const [px, py, j] of CK.scDots || []) { const dd = (px - e.offsetX) ** 2 + (py - e.offsetY) ** 2; if (dd < bd) { bd = dd; b_ = j; } } CK.scHov = b_; } CK.mouseOnPanel = h_ >= 0; CK.mouse = [e.offsetX, e.offsetY]; CK.mouseT = win.performance.now(); c_.classList.toggle("hot", h_ >= 0 || CK.hovS >= 0 || CK.hovS <= -10 || CK.scHov >= 0 || (CK.starHov || -1) >= 0); return; }
     const dx = e.clientX - d.x, dy = e.clientY - d.y; if (Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) > 4) d.moved = true; d.x = e.clientX; d.y = e.clientY;
+    if (d.moved && d.orbit) { const T = ckNote(); if (T) { ckGrab(); ckTurn(T, -dx * .006 * ckUp(), -dy * .006); } return; }   /* right-drag: the sky turns round the note, following your hand */
     if (d.moved) { const iv = CKINV ? -1 : 1, up = ckUp(); CK.auto = false; CK.settle = null; CK.yaw += iv * dx * .0032 * up; CK.pitch += iv * dy * .0032; CK.roll += iv * dx * .004; } });   /* both axes follow the screen, upright or upside down after an orbit over the top (0.8.160). The pitch never flips with "up" (0.8.227): the camera turns about its own side axis, so up and down are the same on screen either way, and flipping it at the pole trapped the drag there */
   c_.addEventListener("pointerleave", () => { CK.hovS = -1; CK.scHov = -1; CK.mouse = null; CK.starHov = -1; });
-  c_.addEventListener("pointerup", e => { const d = CK.drag; CK.drag = null; if (!d || d.moved) return;
+  c_.addEventListener("contextmenu", e => e.preventDefault());   /* right-drag orbits; no menu over the sky */
+  c_.addEventListener("pointercancel", () => { CK.drag = null; });
+  c_.addEventListener("pointerup", e => { const d = CK.drag; CK.drag = null; if (!d || d.moved || d.orbit) return;
     /* Shift-click any note (a star, a name, a scope dot, a signpost, a panel) opens it in a new orb, as on the map (0.8.146) */
     if (openKind(e)) { let sj = CK.scHov >= 0 ? CK.scHov : ckSideHit(e.offsetX, e.offsetY); if (!(sj >= 0)) { const p_ = (CK.posts || []).find(q => Math.hypot(q[0] - e.offsetX, q[1] - e.offsetY) < 12); if (p_) sj = p_[2]; }
       if (!(sj >= 0)) { const h_ = ckHit(e.offsetX, e.offsetY); if (h_ >= 0) sj = CK.items[h_].i; } if (!(sj >= 0) && (d.star ?? -1) >= 0) sj = d.star;
@@ -2976,10 +2979,13 @@ function ckEl(){ if (CK.el) return; const m = cv.parentElement; const el = doc.c
     if (h_ < 0 && CKW === "sf") { const p_ = (CK.posts || []).find(q => Math.hypot(q[0] - e.offsetX, q[1] - e.offsetY) < 12); if (p_) { const was = (CK.items[CK.lock] || {}).i === p_[2]; ckLockNote(p_[2]); if (was) CK.auto = true; return; } }
     if (h_ < 0) { if (CKW === "sf" && (d.star ?? -1) >= 0) { const sj = d.star, was = (CK.items[CK.lock] || {}).i === sj; ckLockNote(sj); if (was) CK.auto = true; } return; } if (h_ === CK.lock) { CK.auto = true; return; } CK.lock = h_; CK.auto = false; });
   c_.addEventListener("dblclick", e => { const h_ = ckHit(e.offsetX, e.offsetY); if (h_ >= 0) { CK.lock = h_; CK.auto = true; } });
-  /* trackpad: two fingers steer, a pinch flies; a mouse wheel (no sideways scroll) still flies */
-  c_.addEventListener("wheel", e => { e.preventDefault(); { const sc = (CK.sideCol || []).findIndex(b => b && e.offsetX >= b[0] && e.offsetX <= b[0] + b[2] && e.offsetY >= b[1] && e.offsetY <= b[1] + b[3]); if (sc >= 0) { CK.sOff[sc] = (CK.sOff[sc] || 0) + e.deltaY / 18; return; } } CK.auto = false; if (CK.wd) ckWanderStop(); const mouse = e.deltaMode === 1 || (!e.deltaX && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
-    if (e.ctrlKey || mouse) CK.v = Math.max(-500, Math.min(1500, CK.v - e.deltaY * (e.ctrlKey ? 9 : 2.2)));
-    else { CK.yaw += e.deltaX * .0024 * ckUp(); CK.pitch += e.deltaY * .0024; CK.roll += e.deltaX * .002; } }, { passive: false });
+  /* scrolling up and down zooms on the note you're at, sideways turns you, a pinch or ctrl + wheel flies straight ahead. It used to guess mouse or trackpad from the size of each step,
+     and Obsidian's own zoom (Ctrl +) changes that size, so a mouse wheel tilted the view instead */
+  c_.addEventListener("wheel", e => { e.preventDefault(); { const sc = (CK.sideCol || []).findIndex(b => b && e.offsetX >= b[0] && e.offsetX <= b[0] + b[2] && e.offsetY >= b[1] && e.offsetY <= b[1] + b[3]); if (sc >= 0) { CK.sOff[sc] = (CK.sOff[sc] || 0) + e.deltaY / 18; return; } } const mu = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 100 : 1, dx = e.deltaX * mu, dy = e.deltaY * mu;
+    if (!e.ctrlKey && Math.abs(dy) >= Math.abs(dx) && ckNote()) { ckGrab(); CK.zl = (CK.zl || 0) + Math.max(-.3, Math.min(.3, dy * .0018)); return; }   /* the zoom the other maps have */
+    CK.auto = false; CK.zl = 0; if (CK.wd) ckWanderStop();
+    if (e.ctrlKey) CK.v = Math.max(-500, Math.min(1500, CK.v - dy * 9));
+    else { CK.yaw += dx * .0024 * ckUp(); CK.roll += dx * .002; } }, { passive: false });
   on(doc, "keydown", e => { if (!CK.on || dead || !host.isActive()) return; const a = doc.activeElement; if (a && a !== doc.body && (a.closest && (a.closest(".ivm-card") || a.closest("input,textarea,[contenteditable]")) || /INPUT|TEXTAREA/.test(a.tagName))) return; if (a && a !== doc.body && !root.contains(a)) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; let used = true;
     /* keys (0.8.154): E forward, D back, S F turn, W R look up and down, A G orbit round the note; I O only links in or out */
@@ -3128,6 +3134,24 @@ function ckGameNew(){ const c = CK.c, G = CK.gEl; if (!G) return; if (!CKG || c 
 function ckGameAnswer(v){ const q = CK.gq, G = CK.gEl; if (!q || !G || G.bt.disabled) return; G.bt.disabled = G.bf.disabled = true;
   if (v === q.v) { CK.gs = (CK.gs || 0) + 1; if (CK.gs > CKBEST) { CKBEST = CK.gs; save("iv-ckbest", CKBEST); } G.gc.addClass("ok"); G.hd.setText(`Correct · streak ${CK.gs} · flying to ${N[q.j].title}`); ckLockNote(q.j); CK.gj = { j: q.j, t0: win.performance.now(), phase: "look" }; }
   else { CK.gs = 0; G.gc.addClass("no"); G.hd.setText(`Not quite: it's ${q.v ? "true" : "false"}`); CK.shake = 1; win.setTimeout(() => { if (!dead && CKG) ckGameNew(); }, 2200); } }
+/* the note the ship circles and zooms on: the one you're at (or the one locked, in the links world) */
+function ckNote(){ if (CKW === "sf") { if (CK.c < 0) return null; const P = ckSF().P; return [P[3 * CK.c], P[3 * CK.c + 1], P[3 * CK.c + 2]]; } const it = CK.items[CK.lock]; return it ? [it.x, it.y, it.z] : null; }
+/* swing the ship round a point: `da` level, `th` over the top. The gaze turns by the same angles, so the point keeps its place on screen, right way up or upside down */
+function ckTurn(T, da, th){ let v = [0, 1, 2].map(q => CK.P[q] - T[q]);
+  if (da) { const c = Math.cos(da), s = Math.sin(da); v = [v[0] * c - v[2] * s, v[1], v[0] * s + v[2] * c]; CK.yaw -= da; }
+  if (th) { const a = [Math.cos(CK.yaw), 0, -Math.sin(CK.yaw)], c = Math.cos(th), s = Math.sin(th), ad = a[0] * v[0] + a[2] * v[2], cr = [-a[2] * v[1], a[2] * v[0] - a[0] * v[2], a[0] * v[1]]; v = [0, 1, 2].map(q => v[q] * c + cr[q] * s + a[q] * ad * (1 - c)); CK.pitch -= th; }
+  CK.P = v.map((q, i) => T[i] + q); }
+/* ease the gaze onto a point without flipping over; straight above or below it any heading will do, so the heading holds still there */
+function ckFace(T, s){ const [ty_, tp_] = ckLook(CK.P, T), up = ckUp() > 0, dy = (up ? ty_ : ty_ + Math.PI) - CK.yaw, dp = (up ? tp_ : Math.PI - tp_) - CK.pitch;
+  if (Math.abs(Math.cos(tp_)) > .05) CK.yaw += Math.atan2(Math.sin(dy), Math.cos(dy)) * s; CK.pitch += Math.atan2(Math.sin(dp), Math.cos(dp)) * s; }
+/* your hand on the zoom or the orbit: whatever was moving the ship lets go */
+function ckGrab(){ CK.auto = false; CK.settle = null; CK.lookT = null; CKSW = null; CK.v = 0; if (CK.wd) ckWanderStop(); if (drifting && CKOSC === "verse") driftStop(); }   /* Idea keeps circling the note at the new distance; Ideaverse would pull straight back out */
+/* the wheel zooms on the note, eased; a right-drag orbits it (the turning itself is in pointermove). `CK.zl` is the zoom still to come, as a log factor */
+function ckZoomTick(dt){ const orb = CK.drag && CK.drag.orbit && CK.drag.moved; if (!CK.zl && !orb) return; const T = ckNote();
+  if (!T || CK.auto || (CK.drag && !orb) || [...CK.keys].some(k => !"sfed".includes(k))) { CK.zl = 0; return; }   /* steering or flying takes over */
+  if (CK.zl) { const d = [0, 1, 2].map(q => CK.P[q] - T[q]), r0 = Math.hypot(...d) || 1, a = Math.abs(CK.zl) < .002 ? CK.zl : CK.zl * Math.min(1, dt * 10), lo = Math.min(60, r0), hi = Math.max(ckUniverse().r * 2.5, r0), want = r0 * Math.exp(a), r1 = Math.max(lo, Math.min(hi, want));
+    CK.zl = r1 === want ? CK.zl - a : 0; CK.P = d.map((q, i) => T[i] + q * r1 / r0); }
+  ckFace(T, Math.min(1, dt * 8)); CK.v = 0; CK.trav = 0; }   /* no distance flown, so a note you pass on the way doesn't catch you */
 /* Orbit in the Starship (0.8.322): Lateral swings level round the note you're at; Dynamic mostly goes left or right,
    now and then tilting its circle about 30° so the ship climbs or dives as it goes, and turns back toward level before it gets too high or low */
 const CKO = { phi: 0, phiT: 0, dir: 1, dirT: 1, next: 0 };
@@ -3137,7 +3161,7 @@ function ckUniverse(){ const sf = ckSF(); if (CKU.v === starVer) return CKU; con
   if (!k_) return CKU; const c = [sx_ / k_, sy_ / k_, sz_ / k_], ds = []; for (let i = 0; i < n; i++) if (vis[i]) ds.push(Math.hypot(P[3 * i] - c[0], P[3 * i + 1] - c[1], P[3 * i + 2] - c[2])); ds.sort((a, b) => a - b);
   CKU.v = starVer; CKU.c = c; CKU.r = Math.max(2000, ds[Math.floor(ds.length * .92)] || 2000) * 1.6; return CKU; }
 function ckOrbit(dt){ if (!drifting || view !== "cockpit" || (CK.wd && CK.wd.phase !== "linger") || CK.keys.size || CK.drag || CK.auto || CKSW || CK.warp || CK.hyper || CK.glide) return;   /* a fly or a jump (a second click) goes ahead; Orbit picks up again round the note you arrive at (0.8.337) */
-  let T = null, rT = 0; if (CKOSC === "verse" && CKW === "sf") { const U = ckUniverse(); T = U.c; rT = U.r * .8;   /* 2× closer (0.8.359) */ } else if (CKW === "sf" && CK.c >= 0) { const P = ckSF().P; T = [P[3 * CK.c], P[3 * CK.c + 1], P[3 * CK.c + 2]]; } else { const it = CK.items[CK.lock]; if (it) T = [it.x, it.y, it.z]; } if (!T) return;
+  let T = null, rT = 0; if (CKOSC === "verse" && CKW === "sf") { const U = ckUniverse(); T = U.c; rT = U.r * .8;   /* 2× closer (0.8.359) */ } else T = ckNote(); if (!T) return;
   CK.auto = false; CK.settle = null; CK.v *= Math.pow(.05, dt);
   if (rT) { const d_ = [CK.P[0] - T[0], CK.P[1] - T[1], CK.P[2] - T[2]], r0 = Math.hypot(d_[0], d_[1], d_[2]) || 1, r1 = r0 + (rT - r0) * Math.min(1, dt * .7); for (let q = 0; q < 3; q++) CK.P[q] = T[q] + d_[q] * r1 / r0; }   /* Ideaverse: pull out to see the whole sky, then circle it */
   const v = [CK.P[0] - T[0], CK.P[1] - T[1], CK.P[2] - T[2]], r = Math.hypot(v[0], v[1], v[2]) || 1, el = Math.asin(Math.max(-1, Math.min(1, v[1] / r))), now = win.performance.now() / 1000;
@@ -3196,7 +3220,7 @@ function ckTick(t){ if (!CK.on || dead) return; const dt = Math.min(.05, (t - CK
   if (K.has("x") || K.has("ArrowLeft")) { CK.yaw -= turn * ckUp(); CK.roll -= turn * 1.2; CK.auto = false; }
   if (K.has("v") || K.has("ArrowRight")) { CK.yaw += turn * ckUp(); CK.roll += turn * 1.2; CK.auto = false; }
   /* A and G orbit: the ship swings round the note it's on (or the one locked, in the links world), keeping its distance and its eyes on it */
-  if (K.has("s") || K.has("f") || K.has("e") || K.has("d")) { CK.auto = false; CK.settle = null; let T = null; if (CKW === "sf" && CK.c >= 0) { const P = ckSF().P; T = [P[3 * CK.c], P[3 * CK.c + 1], P[3 * CK.c + 2]]; } else { const it = CK.items[CK.lock]; if (it) T = [it.x, it.y, it.z]; }
+  if (K.has("s") || K.has("f") || K.has("e") || K.has("d")) { CK.auto = false; CK.settle = null; const T = ckNote();
     if (T && (K.has("s") || K.has("f"))) { const da = (K.has("s") ? -1 : 1) * .9 * dt, dx = CK.P[0] - T[0], dz = CK.P[2] - T[2], ca = Math.cos(da), sa = Math.sin(da); CK.P[0] = T[0] + dx * ca - dz * sa; CK.P[2] = T[2] + dx * sa + dz * ca; }
     /* Q and Z orbit over and under (0.8.155): round the note's side axis, right over the top or under the bottom and on round */
     if (T && (K.has("e") || K.has("d"))) { const v = [CK.P[0] - T[0], CK.P[1] - T[1], CK.P[2] - T[2]], ax = [Math.cos(CK.yaw), 0, -Math.sin(CK.yaw)];   /* the side axis from the heading alone, so it never flips over the top (0.8.156: the spin) */
@@ -3206,6 +3230,7 @@ function ckTick(t){ if (!CK.on || dead) return; const dt = Math.min(.05, (t - CK
       const d = [T[0] - CK.P[0], T[1] - CK.P[1], T[2] - CK.P[2]], h = d[0] * Math.sin(CK.yaw) + d[2] * Math.cos(CK.yaw), want = Math.atan2(d[1], h); CK.pitch += Math.atan2(Math.sin(want - CK.pitch), Math.cos(want - CK.pitch)); CK.roll *= .9; }
     if (T && !K.has("e") && !K.has("d")) {
       const [ty_, tp_] = ckLook(CK.P, T); if (!K.has("e") && !K.has("d")) ckUpright(); CK.yaw += Math.atan2(Math.sin(ty_ - CK.yaw), Math.cos(ty_ - CK.yaw)) * Math.min(1, dt * 8); CK.pitch += (tp_ - CK.pitch) * Math.min(1, dt * 8); } }   /* 360° (0.8.97): no limit on looking up or down; loop right over */
+  ckZoomTick(dt);
   const VMAX = CKW === "sf" ? 3200 : 1100; if (K.has("r") || K.has("ArrowUp")) CK.v = Math.min(VMAX, CK.v + (CKW === "sf" ? 1600 : 800) * dt);   /* back to the speed before 0.8.149 (0.8.152) */   /* full speed back for the open space between galaxies (0.8.151); gentle near them */   /* gentler by hand (0.8.150) */
   else if (K.has("t")) { const IMP = CKW === "sf" ? 360 : 140; CK.v += (IMP - CK.v) * (1 - Math.pow(.15, dt)); }   /* T: impulse (0.8.217): a slow, steady cruise to take the Ideaverse in; from warp it eases down to it */
   else if (K.has("w") || K.has("ArrowDown")) CK.v = Math.max(-400, CK.v - 800 * dt);
@@ -3450,7 +3475,7 @@ EXP.cockpit = {
   notes(){}, pick: () => -1, ownLabels: true,
   get about(){ return [
       "The note you pick is the cockpit. Its links hang ahead of you as panels: links in on the left, links out on the right, links both ways straight ahead. What it links up to sits above the horizon, what sits below it beneath. The strongest links (by relevance from this note) are nearest.",
-      "Fly: R or ↑ forward, W or ↓ back, X V or ← → to pan left and right, S F to orbit left and right round the note, E D to orbit over and under it. On a trackpad, two fingers steer and a pinch flies; or drag to steer. A mouse wheel flies. Fly into a panel and that note becomes the cockpit.",
+      "Fly: R or ↑ forward, W or ↓ back, X V or ← → to pan left and right, S F to orbit left and right round the note, E D to orbit over and under it. Scroll to zoom in and out on the note, right-drag to orbit it, drag to steer. A pinch, or Ctrl and scroll, flies straight ahead. Fly into a panel and that note becomes the cockpit.",
       "Click a panel to lock on; click it again, double-click, or press Space to fly there on autopilot. Tab moves the lock. B flies back.",
       "I shows only the links in, O only the links out (press again for both); the names down each side list them. The two scopes, as in X-Wing: the left one shows every panel ahead of you, the right one every panel behind you; the middle is dead ahead (or dead behind), the rim is square to your side.",
       "The message line names the closest relative it doesn't yet link up or related to; it starts locked on. The centre display: level, rank, score, links, and what the next level takes. The left dial is links made this year, the right one its age. Eject unpins the editor."
@@ -7048,7 +7073,7 @@ cv.addEventListener("drop", e => { if (!e.dataTransfer) return; const p = e.data
   LDROP = -1; draw(); if (t < 0 || j == null || t === j) return; ldLink(t, j, LDCTRL || e.ctrlKey); });
 dbg.__xy = t => { const i = N.findIndex(d => d.title === t); return i >= 0 && VV(i) ? [sx(X[i]), sy(Y[i])] : null; };
 dbg.__lfx = (add = true) => linkFxTry(add);
-dbg.__k = () => k; dbg.__snap = nm => snapView(nm); dbg.__apply = v => applySaved(v); dbg.__icon = id => { const e_ = doc.createElement("div"); setIcon(e_, id); return e_.innerHTML; }; dbg.__cur = () => sel >= 0 ? N[sel].title : null; dbg.__ckp = () => ({ T: CK.c >= 0 && CKW === "sf" ? [0, 1, 2].map(q => Math.round(ckSF().P[3 * CK.c + q])) : null, v: Math.round(CK.v), P: CK.P.map(Math.round), c: CK.c, view, d: drifting, wd: CK.wd ? CK.wd.phase : 0, au: !!CK.auto, gl: !!CK.glide, wp: CK.warp, hy: CK.hyper, ks: CK.keys.size, dr: !!CK.drag, w: CKW }); dbg.__pd = () => { const o = postersDetect(); return { across: o.across.map(a => a.id), cur: PSC().cur }; }; dbg.__sel = t => { const i = N.findIndex(d => d.title === t); if (i >= 0) select(i); return i; }; dbg.__fz = () => ({ on: fzOn(), c: FZC, hidden: (root.querySelector("#fzbtn") || {}).hidden });
+dbg.__k = () => k; dbg.__snap = nm => snapView(nm); dbg.__apply = v => applySaved(v); dbg.__icon = id => { const e_ = doc.createElement("div"); setIcon(e_, id); return e_.innerHTML; }; dbg.__cur = () => sel >= 0 ? N[sel].title : null; dbg.__ckp = () => ({ T: CK.c >= 0 && CKW === "sf" ? [0, 1, 2].map(q => Math.round(ckSF().P[3 * CK.c + q])) : null, v: Math.round(CK.v), P: CK.P.map(Math.round), c: CK.c, view, d: drifting, wd: CK.wd ? CK.wd.phase : 0, au: !!CK.auto, gl: !!CK.glide, wp: CK.warp, hy: CK.hyper, ks: CK.keys.size, dr: !!CK.drag, w: CKW, yaw: CK.yaw, pit: CK.pitch, zl: CK.zl || 0 }); dbg.__pd = () => { const o = postersDetect(); return { across: o.across.map(a => a.id), cur: PSC().cur }; }; dbg.__sel = t => { const i = N.findIndex(d => d.title === t); if (i >= 0) select(i); return i; }; dbg.__fz = () => ({ on: fzOn(), c: FZC, hidden: (root.querySelector("#fzbtn") || {}).hidden });
 dbg.__hud = () => [HUDHOV, !!LKHV, !!(LKHV && LKHV.isConnected), HUDHOV >= 0 && !!vis[HUDHOV], HUDHOV >= 0 ? [sx(X[HUDHOV]), sy(Y[HUDHOV])] : null];
 dbg.__ck = () => [CK.yaw, CK.pitch];
 dbg.__lv5 = () => N.filter(d => d.level === 5).map(d => d.path);
@@ -8331,7 +8356,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
         try { x.shipMenu({ el: fa, tog }); } catch (err) { console.error("Maps of the Ideaverse: extension shipMenu", err); } } }
     /* the game, near the bottom (0.8.302) */
     { const box = fa.createDiv({ cls: "ckkeys" }); box.createDiv({ cls: "eol", text: "Controls" });
-      for (const [k_, v_] of [["R W  ↑ ↓", "forward, back"], ["T", "impulse: a slow, steady cruise"], ["X V  ← →", "pan left, right"], ["S F", "orbit left, right round the note"], ["G", "Orbit on or off: circle the note, climbing and diving now and then"], ["ly", "distances in light-years: the whole Ideaverse is 100 ly across"], ["E D", "orbit over, under the note"], ["Two fingers", "steer (trackpad)"], ["Pinch", "fly (trackpad)"], ["Drag", "steer"], ["Click", "lock on a panel or a name"], ["Space", "autopilot to the lock (or click it again)"], ["Tab", "next panel"], ["B", "fly back"], ["I  O", "only links in, only links out"], ["P", "Wander Mode on or off"], ["1  2", "true, false (the game)"], ["Esc", "stop"]]) {
+      for (const [k_, v_] of [["R W  ↑ ↓", "forward, back"], ["T", "impulse: a slow, steady cruise"], ["X V  ← →", "pan left, right"], ["S F", "orbit left, right round the note"], ["G", "Orbit on or off: circle the note, climbing and diving now and then"], ["ly", "distances in light-years: the whole Ideaverse is 100 ly across"], ["E D", "orbit over, under the note"], ["Scroll", "zoom in and out on the note"], ["Right-drag", "orbit round the note"], ["Drag", "steer"], ["Pinch", "fly (trackpad), or Ctrl and scroll"], ["Click", "lock on a panel or a name"], ["Space", "autopilot to the lock (or click it again)"], ["Tab", "next panel"], ["B", "fly back"], ["I  O", "only links in, only links out"], ["P", "Wander Mode on or off"], ["1  2", "true, false (the game)"], ["Esc", "stop"]]) {
         const r_ = box.createDiv({ cls: "ckkey" }); r_.createEl("kbd", { text: k_ }); r_.createSpan({ text: v_ }); } }
     /* the game after Controls (0.8.332) */
     { const l_ = fa.createEl("label", { cls: "mini lcemo ckgame" }); const c_ = l_.createEl("input", { type: "checkbox" }); c_.checked = CKG; l_.createEl("i", { cls: "sw" }); l_.createSpan({ text: "True or false (a game: right answers jump you there)" }); qHelp(l_, "A quiz about the notes around you. Answer right and the ship jumps to the note in question.");
