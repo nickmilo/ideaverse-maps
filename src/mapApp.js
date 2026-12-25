@@ -165,6 +165,9 @@ let BQ = pref("iv-bq", []); if (!Array.isArray(BQ)) BQ = []; let BQS = null, BQC
 let MOCSEL = pref("iv-mocs", []); if (!Array.isArray(MOCSEL)) MOCSEL = []; let MDEG = pref("iv-mocdeg", 1) === 2 ? 2 : 1, MS = null;
 // Filter → Properties: {property: [values]}; a note stays if, for every property with values picked, it has any of them
 let PSEL = pref("iv-props", {}); if (!PSEL || typeof PSEL !== "object" || Array.isArray(PSEL)) PSEL = {}; let PRS = null;
+// Filter → Tags: tags picked; Only keeps the notes with any of them, Hide drops those notes. A tag covers the tags nested under it (#map covers #map/draft)
+const normTag = t => String(t).trim().replace(/^#/, "").replace(/\/+$/, "");   // a picked tag as the scanner writes them: no #, no trailing /
+let TSEL = pref("iv-tags", []); TSEL = Array.isArray(TSEL) ? TSEL.map(normTag).filter(Boolean) : []; let TMODE = pref("iv-tagmode", "only") === "hide" ? "hide" : "only", TGS = null;
 let colls = pref("iv-coll", []); if (!Array.isArray(colls)) colls = colls ? [String(colls).toLowerCase()] : [];
 let collMode = pref("iv-collmode", "any") === "all" ? "all" : "any";
 N.forEach(d => d._cl = (d.collections || []).map(c => c.toLowerCase()));
@@ -217,7 +220,7 @@ function baseOK(i){ const d = N[i];
     && collOK(d); }
 const visBase = baseOK;
 let NVIS = 0, NARROW = false, BOOST = 1;
-const visNoFocus = i => baseOK(i) && (!BQS || BQS[i]) && (!MS || MS[i]) && (!PRS || PRS[i]);   /* would it show if Focus were off (0.9.24) */
+const visNoFocus = i => baseOK(i) && (!BQS || BQS[i]) && (!MS || MS[i]) && (!PRS || PRS[i]) && (!TGS || TGS[i]);   /* would it show if Focus were off (0.9.24) */
 function computeVis(){ VISV++; const fs = new Set(folders);
   for (let i=0;i<n;i++) { const d = N[i];
     vis[i] = ((!SCOPE || SCOPE[i]) && (!ARCH[i] || showArch)
@@ -225,7 +228,7 @@ function computeVis(){ VISV++; const fs = new Set(folders);
       && !subHid[i]
       && collOK(d)
       && (!BQS || BQS[i])
-      && (!MS || MS[i]) && (!PRS || PRS[i])
+      && (!MS || MS[i]) && (!PRS || PRS[i]) && (!TGS || TGS[i])
       && (!fset || fset[i] || curV() === "people")) ? 1 : 0; }
   // tags switched off (Treemap, Bookshelf and Chord by tags) leave the map
   if (tagHide.on()) for (let i=0;i<n;i++) if (vis[i] && tagHide.hid(i)) vis[i] = 0;
@@ -241,7 +244,7 @@ function computeVis(){ VISV++; const fs = new Set(folders);
   if (BQCTX && BQS && sel >= 0) vis[sel] = 1;   // a base view that follows the picked note keeps that note on the map
   // a filter, a collection or a base that leaves few notes: draw them bigger, so a small set never looks empty
   let nv = 0; for (let i=0;i<n;i++) nv += vis[i]; NVIS = nv;
-  NARROW = colls.length > 0 || !!SCOPE || !!BQS || !!MS || !!PRS || FOLD.some(f => !fs.has(f));
+  NARROW = colls.length > 0 || !!SCOPE || !!BQS || !!MS || !!PRS || !!TGS || FOLD.some(f => !fs.has(f));
   BOOST = NARROW && nv ? Math.max(1, Math.min(2.2, Math.pow(n / nv, .25))) : 1; }
 
 const XA = new Float32Array(n), XT = new Float32Array(n), X = new Float32Array(n), Y = new Float32Array(n), R = new Float32Array(n);
@@ -3480,6 +3483,9 @@ function computePS(){ const ks = Object.keys(PSEL).filter(k_ => (PSEL[k_] || [])
   for (let i = 0; i < n; i++) { const f = fmOf(i); if (!f) continue; let ok = true;
     for (const [k_, w] of want) { if (!pvals(f[k_]).some(v => w.has(v.toLowerCase()))) { ok = false; break; } } if (ok) set[i] = 1; }
   PRS = set; }
+function computeTS(){ if (!TSEL.length) { TGS = null; return; } const want = TSEL.map(t => t.toLowerCase()), only = TMODE !== "hide", set = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { const has = (N[i].tags || []).some(x => { const k_ = String(x).toLowerCase(); return want.some(w => k_ === w || k_.startsWith(w + "/")); }); set[i] = has === only ? 1 : 0; }
+  TGS = set; }
 const FMC = new Map(); const fmOf = i => { let f = FMC.get(i); if (f === undefined) { f = (host.frontmatter && host.frontmatter(N[i].path)) || null; if (f) FMC.set(i, f); } return f; };
 const linkName = v => String(v).replace(/^!?\[\[|\]\]$/g, "").replace(/\|.*$/, "").trim();
 const isLink = v => typeof v === "string" && /^!?\[\[[^\]]+\]\]$/.test(v.trim());
@@ -7562,7 +7568,7 @@ function snapView(name){
     geo: view === "quincunx" ? GEO : null,
     s3d: view === "stars" ? {on: S3D, chart: STCH, chx: { ...CHL }, yaw: +yaw3.toFixed(3), pitch: +pitch3.toFixed(3)} : null,   // Starfield: 2D or 3D, and the 3D angle
     // every filter (0.7.54): the years' edge strips, dating by modified time and its window, MOCs, properties and bases; and Linear Calendar's years and halves
-    yrAll: YRALL, bymt: BYMT, mtwin: MTWIN, ctwin: CTWIN, fixd: FIXD ? { ...FIXD } : null, mocs: [...MOCSEL], mocDeg: MDEG, props: JSON.parse(JSON.stringify(PSEL)), bq: [...BQ],
+    yrAll: YRALL, bymt: BYMT, mtwin: MTWIN, ctwin: CTWIN, fixd: FIXD ? { ...FIXD } : null, mocs: [...MOCSEL], mocDeg: MDEG, props: JSON.parse(JSON.stringify(PSEL)), tags: [...TSEL], tagMode: TMODE, bq: [...BQ],
     lc: view === "lincal" ? {r0: LCR0, r1: LCR1, half: LCHALF, shape: LCSHAPE, born: LCBORN || undefined, names: LCNAMES, d30: LCSHAPE === "days" ? LC30 : undefined} : null,
     emo: { ...EMON },   // Show emojis, map by map (0.7.58)
     // Base Builder and Posters (0.7.58): the layout (Rows, Scatter, Mosaic, Constellation, Timeline) and what each axis, row and size reads
@@ -7599,6 +7605,7 @@ function applySaved(v){
   { const bm = v.bymt === true; if (bm !== BYMT) { BYMT = bm; fillTV(); } save("iv-mtime", BYMT); FIXD = v.fixd && v.fixd.a && v.fixd.b ? { a: v.fixd.a, b: v.fixd.b } : null; save("iv-fixd", FIXD || undefined); if (!FIXD) { if (v.mtwin === "fix") v.mtwin = "all"; if (v.ctwin === "fix") v.ctwin = "all"; } MTWIN = MTW[v.mtwin] || v.mtwin === "all" ? v.mtwin || "all" : "all"; save("iv-mtwin", MTWIN); CTWIN = MTW[v.ctwin] ? v.ctwin : "all"; save("iv-ctwin", CTWIN); NOWMS = Date.now(); }
   MOCSEL = Array.isArray(v.mocs) ? v.mocs.filter(p_ => PIDX.has(p_)) : []; MDEG = v.mocDeg === 2 ? 2 : 1; save("iv-mocs", MOCSEL); save("iv-mocdeg", MDEG); computeMS();
   PSEL = v.props && typeof v.props === "object" && !Array.isArray(v.props) ? JSON.parse(JSON.stringify(v.props)) : {}; save("iv-props", PSEL); computePS();
+  TSEL = Array.isArray(v.tags) ? v.tags.map(normTag).filter(Boolean) : []; TMODE = v.tagMode === "hide" ? "hide" : "only"; save("iv-tags", TSEL); save("iv-tagmode", TMODE); computeTS();
   { const nb = Array.isArray(v.bq) ? v.bq : []; if (JSON.stringify(nb) !== JSON.stringify(BQ)) { BQ = nb; save("iv-bq", BQ); void applyBQ(); } }
   if (v.lc && view === "lincal") { LCR0 = +v.lc.r0 || LCR0; LCR1 = +v.lc.r1 || LCR1; LCHALF = v.lc.half !== false; LCSHAPE = v.lc.shape === "stack" ? "weeks" : ["weeks", "days"].includes(v.lc.shape) ? v.lc.shape : "months"; if (["line", "half", "weeks"].includes(v.lc.d30)) { LC30 = v.lc.d30; save("iv-lc30", LC30); } if (+v.lc.born) LCBORN = +v.lc.born; if (["natural", "more", "many"].includes(v.lc.names)) { LCNAMES = v.lc.names; save("iv-lcnames", LCNAMES); root.querySelectorAll(".lcnames button").forEach((b_, j) => b_.setAttribute("aria-pressed", String(["natural", "more", "many"][j] === LCNAMES))); } save("iv-lcr0", LCR0); save("iv-lcr1", LCR1); save("iv-lchalf", LCHALF); save("iv-lcshape", LCSHAPE); save("iv-lcborn", LCBORN); lcSegSync(); if (typeof syncLC === "function") syncLC(); }
   for (const f_ of Object.values(FUI)) try { f_(); } catch (e) { /* a list not built yet */ }
@@ -8397,6 +8404,43 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
     if (!Platform.isMobile) { const rg = ctl.querySelector(".prng"); if (rg) { hd.insertBefore(rg, ac); hd.classList.add("yhd"); } } }
   { const fc = fcols.createDiv({ cls: "fcol" }), hd = fc.createDiv({ cls: "fhd" }); hd.createSpan({ cls: "pt", text: "Folders" }); const ac = hd.createSpan({ cls: "facts" }); ac.appendChild($("#foldall")); ac.appendChild($("#foldnone"));
     fc.appendChild($("#foldlist")); const sp = $("#specialt"); if (sp) { const sbox = sp.nextElementSibling; fc.appendChild(sp); if (sbox) fc.appendChild(sbox); } }
+  // Tags: every tag your notes use, nested ones under their parent, with how many notes carry each; pick tags to keep only those notes (Only) or to drop them (Hide)
+  { const tc = fcols.createDiv({ cls: "fcol tcol" }), hd = tc.createDiv({ cls: "fhd" }); hd.createSpan({ cls: "pt", text: "Tags" }); const ac = hd.createSpan({ cls: "facts" });
+    const tn_ = ac.createSpan({ cls: "bqn" }); const tclr = ac.createEl("button", { cls: "chip", text: "Clear", attr: { type: "button" } });
+    const row = tc.createDiv({ cls: "msh" }); const tq = row.createEl("input", { type: "search", attr: { placeholder: "Filter tags", "aria-label": "Filter tags", autocomplete: "off" } });
+    const sg = row.createDiv({ cls: "seg mdeg", attr: { role: "group", "aria-label": "Picked tags" } });
+    const mbs = [["only", "Only", "Keep only the notes with a picked tag"], ["hide", "Hide", "Hide the notes with a picked tag"]].map(([m, t, ti]) => { const b_ = sg.createEl("button", { text: t, attr: { type: "button", title: ti } });
+      b_.onclick = e => { e.stopPropagation(); if (TMODE === m) return; TMODE = m; save("iv-tagmode", m); syncM(); if (TSEL.length) applyTS(); }; return [b_, m]; });
+    const syncM = () => { for (const [b_, m] of mbs) b_.setAttribute("aria-pressed", String(m === TMODE)); }; syncM();
+    const tl = tc.createDiv({ cls: "mlist blist tlist" }); let TX = null; const OPEN = new Set();
+    const index = () => { if (TX) return; const all = new Map();   // lower-case tag → { full, label, c (notes with it or one nested under it), kids, depth }
+      for (let i = 0; i < n; i++) { if (ARCH[i]) continue; const seen = new Set();
+        for (const t of N[i].tags || []) { const parts = String(t).split("/"); let p_ = "";
+          for (let k_ = 0; k_ < parts.length; k_++) { p_ = k_ ? p_ + "/" + parts[k_] : parts[k_]; const lk = p_.toLowerCase(); if (!parts[k_]) break;
+            let e = all.get(lk); if (!e) { e = { full: p_, label: parts[k_], c: 0, kids: [], depth: k_ }; all.set(lk, e); const par = k_ ? all.get(lk.slice(0, lk.lastIndexOf("/"))) : null; if (par) par.kids.push(e); }
+            if (!seen.has(lk)) { seen.add(lk); e.c++; } } } }
+      const byC = (a_, b_) => b_.c - a_.c || a_.full.localeCompare(b_.full); for (const e of all.values()) e.kids.sort(byC);
+      TX = { all, top: [...all.values()].filter(e => e.depth === 0).sort(byC) }; };
+    const render = () => { index(); tl.empty(); const q_ = normTag(tq.value || "").toLowerCase(); const on_ = new Set(TSEL.map(t => t.toLowerCase()));
+      if (!TX.top.length) { if (!TSEL.length) tl.createDiv({ cls: "pn", text: "No tags in these notes." }); gone(); return; }
+      const box = (host_, e) => { const cb = host_.createEl("input", { type: "checkbox" }); cb.checked = on_.has(e.full.toLowerCase());
+        cb.onchange = () => { const lk = e.full.toLowerCase(); TSEL = TSEL.filter(t => t.toLowerCase() !== lk); if (cb.checked) TSEL.push(e.full); save("iv-tags", TSEL); applyTS(); render(); }; };
+      const line = (host_, e, name) => { const l = host_.createEl("label", { cls: "bqv" }); box(l, e); l.createSpan({ cls: "t", text: name }); l.createSpan({ cls: "m", text: e.c.toLocaleString() }); };
+      if (q_) { const hits = [...TX.all.values()].filter(e => on_.has(e.full.toLowerCase()) || e.full.toLowerCase().includes(q_)).sort((a_, b_) => on_.has(b_.full.toLowerCase()) - on_.has(a_.full.toLowerCase()) || b_.c - a_.c);
+        for (const e of hits.slice(0, 200)) line(tl, e, e.full); if (hits.length > 200) tl.createDiv({ cls: "pn", text: `${(hits.length - 200).toLocaleString()} more: type more to narrow.` });
+        if (!hits.length) tl.createDiv({ cls: "pn", text: "No match." }); gone(); return; }
+      function gone(){ for (const t of TSEL) if (!TX.all.has(t.toLowerCase())) line(tl, { full: t, c: 0 }, t); }   // a pick no note carries now (renamed, or only archived) still shows, so it can be unticked
+      const under = lk => [...on_].some(t => t.startsWith(lk + "/"));   // a picked tag inside keeps its parent open
+      const node = (host_, e) => { if (!e.kids.length) { line(host_, e, e.label); return; } const lk = e.full.toLowerCase();
+        const det = host_.createEl("details", { cls: "bqb tgb" }); det.open = OPEN.has(lk) || under(lk); det.ontoggle = () => { if (det.open) OPEN.add(lk); else OPEN.delete(lk); };
+        const sm = det.createEl("summary"); box(sm, e); sm.createSpan({ cls: "t", text: e.label }); sm.createSpan({ cls: "m", text: e.c.toLocaleString() });
+        for (const k_ of e.kids) node(det, k_); };
+      for (const e of TX.top) node(tl, e); gone(); };
+    const count = () => { let c_ = 0; if (TGS) for (let i = 0; i < n; i++) c_ += TGS[i]; tn_.setText(TGS ? `${c_.toLocaleString()} notes` : ""); };
+    const applyTS = () => { computeTS(); count(); relayout(true, false, () => fitTarget()); syncTB(); };
+    FUI.tags = () => { syncM(); count(); if (TX) render(); };
+    tq.addEventListener("input", render); tclr.onclick = e => { e.stopPropagation(); TSEL = []; save("iv-tags", TSEL); applyTS(); render(); };
+    FI.b.addEventListener("click", render); if (TSEL.length) win.setTimeout(applyTS, 0); }
   { const cc = fcols.createDiv({ cls: "fcol" }), hd = cc.createDiv({ cls: "fhd" }); hd.createSpan({ cls: "pt", text: "Collections" }); const ac = hd.createSpan({ cls: "facts" }); ac.appendChild($("#collcount")); ac.appendChild($("#collclear"));
     cc.appendChild($("#collq").parentElement); cc.appendChild($("#colllist")); if (!COLL.length) cc.createEl("p", { cls: "pn", text: "No collections yet (a collection shows here once 10 notes name it)." }); }
   // MOCs: every map note (Level 3 and up); pick one or several and the map keeps them and what links to or from them, 1 or 2 steps out
@@ -8496,7 +8540,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
     // the whole header row folds it (its own buttons, like Clear, still do their own thing)
     const hd_ = fc.querySelector(".fhd"); hd_.classList.add("fhdt"); hd_.addEventListener("click", e => { if (e.target.closest("button, input, select, label")) return; flip(e); }); }
   // a dot before each list's name while it's narrowing the map: Years when not every year shows, Folders when some are off, and so on
-  { const live = { years: () => yrv(view) && (yrNarrow() || winSpan() > 0), folders: () => !$("#foldx").hidden, collections: () => colls.length > 0, mocs: () => !!MS, properties: () => !!PRS, bases: () => BQ.length > 0 };
+  { const live = { years: () => yrv(view) && (yrNarrow() || winSpan() > 0), folders: () => !$("#foldx").hidden, collections: () => colls.length > 0, mocs: () => !!MS, tags: () => !!TGS, properties: () => !!PRS, bases: () => BQ.length > 0 };
     const dots = () => { for (const hb of fheads.querySelectorAll(".fhb")) { const f_ = live[hb.dataset.f]; const on_ = !!(f_ && f_()); hb.classList.toggle("live", on_); } if (!FI.p.hidden) fitCols(); };
     fDots = dots; dots(); }
   $("#foldms").hidden = true; $("#collms").hidden = true; $("#foldms").classList.add("gone"); $("#collms").classList.add("gone"); $("#effbtn").setText("Light up areas and projects");
@@ -8849,7 +8893,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
     { const m = cv.parentElement.getBoundingClientRect(), c = cv.getBoundingClientRect(), off = Math.max(0, m.right - c.right) + sideW(); const wn = root.querySelector(".wm-name"); if (wn) wn.style.right = (off + 16) + "px";
       const fbar = $("#focusbar"); if (fbar) fbar.style.left = ((c.left - m.left) + (c.width - sideW())/2) + "px"; }
     { const yc_ = $("#ycol"); if (yc_) yc_.hidden = !yrv(view); } $("#yrctl").hidden = !yrv(view); syncYr();
-    const nf = (!$("#foldx").hidden ? 1 : 0) + (!$("#collx").hidden ? 1 : 0) + (BQ.length ? 1 : 0) + (MS ? 1 : 0) + (PRS ? 1 : 0) + (yrv(view) && (yrNarrow() || winSpan() > 0) ? 1 : 0); badge.setText(nf ? String(nf) : ""); badge.hidden = !nf; FI.b.classList.toggle("lit", nf > 0); fDots();
+    const nf = (!$("#foldx").hidden ? 1 : 0) + (!$("#collx").hidden ? 1 : 0) + (BQ.length ? 1 : 0) + (MS ? 1 : 0) + (PRS ? 1 : 0) + (TGS ? 1 : 0) + (yrv(view) && (yrNarrow() || winSpan() > 0) ? 1 : 0); badge.setText(nf ? String(nf) : ""); badge.hidden = !nf; FI.b.classList.toggle("lit", nf > 0); fDots();
   };
   // the maps menu: every map (an icon before each name), and this map's settings to its right (below it on a narrow pane or a phone)
   { const MP = $("#vmorepop"), MB = $("#vmore"), SM = $("#vsegms");
