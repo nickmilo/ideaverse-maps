@@ -337,6 +337,8 @@ export async function mountInto(owner, el, opts) {
       for (const l of [...(c.links || []), ...(c.embeds || []), ...(c.frontmatterLinks || [])]) { const base = String(l.link || "").split("#")[0], t = app.metadataCache.getFirstLinkpathDest(base, path); if (!(t instanceof TFile)) continue;
         for (const key of [l.displayText, l.link, base, t.basename]) if (key) out.push([String(key).trim().toLowerCase(), t.path]); } return out; },
     onMove: cb => { events.registerEvent(app.vault.on("rename", (f, old) => { if (f instanceof TFile && f.extension === "md" && old) cb(old, f.path); })); },   // a note moved or renamed: the map moves it live
+    // once, when Obsidian has next read every note's properties and links: a map opened while it was still reading them saw only some
+    onIndexed: cb => { const ref = app.metadataCache.on("resolved", () => { app.metadataCache.offref(ref); cb(); }); events.registerEvent(ref); },
     onLinks: cb => { const st = plugin.settings, nm = (v, d) => (Array.isArray(v) ? v : String(v || d).split(",")).map(x => String(x).trim().toLowerCase()).filter(Boolean);
       events.registerEvent(app.metadataCache.on("changed", (f, _data, c) => { if (!(f instanceof TFile) || !c) return;
         const UP = nm(st.upProps, "up"), RL = nm(st.relatedProps, "related"), CL = nm(st.collectionProps, "collections"), L = [];
