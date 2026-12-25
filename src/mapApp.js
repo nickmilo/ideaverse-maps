@@ -1,7 +1,8 @@
 /* Maps of the Ideaverse: the map itself. Ported from the standalone HTML map (index.html) with its logic intact:
    the page's code runs inside the plugin's view, scoped to `root`, with Obsidian handling storage, events and notes. */
 import { Menu, Notice, Platform, sanitizeHTMLToDom, setIcon } from "obsidian";
-import { parseDay } from "./scan.js";
+import { hasTag, isTag, parseDay } from "./scan.js";
+import { placeSense, quadAt, QUADS, readSense } from "./sense.js";
 import { LEAD_EMO, LINKHELP, LVGRAD, setCover } from "./spot.js";
 import { MK_CLASSIC, MK_DEFAULT, mkDefs, mkRender, mkSvg, mkValid } from "./mark.js";
 
@@ -865,7 +866,7 @@ const SPACE = {bg:"#04050c", ink:"#eef1ff", muted:"#8f98b8", line:"rgba(160,180,
 // ---------- Sensemaking map: the four sensemaking archetypes as a 2×2 ----------
 // Left → right: Reflection → Expression. Bottom → top: Bottom-up → Top-down.
 // Synthesizer (top left) · Producer (top right) · Inner Guide (bottom left) · Creative (bottom right).
-// v1 places notes by rules on structure and place (no AI); a one-time AI pass can later replace x/y per note.
+// Notes are placed by rules on what they are and how they're written (no AI); a one-time AI pass can later replace x/y per note.
 const SNX = new Float32Array(n), SNY = new Float32Array(n), SXR = new Float32Array(2*n), SXA = new Float32Array(2*n), AIW = new Array(n).fill(null);
 let SXY = SXR;
 const SR0 = 820;                                        // half-width of the plane in world units
@@ -873,54 +874,19 @@ const SC_ = {x: WW/2, y: WH/2};
 const ARCH4 = [ // name, quadrant sign (x, y), soft fill, darker ink for text on light themes
   ["Synthesizer", -1,  1, "#4fb38a", "#23805c"], ["Producer", 1, 1, "#e46a6a", "#b83c3c"],
   ["Inner Guide", -1, -1, "#e6c94a", "#9a7708"], ["Creative", 1, -1, "#8f7ae0", "#5f47b8"]];
-const EXPR_COLL = new Set(["works","drafts","newsletters","scripts","posts","videos","projects","courses","products","talks","essays","articles"]);
-const REFL_COLL = new Set(["sources","books","movies","people","quotes","clippings","podcasts","highlights","reviews","journals","statements"]);
-
-function senseRules(d, why){   // returns [x, y] in −1…1; `why` collects the reasons (for the note panel)
-  const p = d.path, ti = d.title, w = Math.max((d.p && d.p.w) || 0, 1), sf = (d.p && d.p.sf) || [0,0,0,0,0,0];
-  const [h, li, cb, fp, q, fl] = sf, c = new Set((d.collections || []).map(x => x.toLowerCase()));
-  let x = 0, y = 0; const add = (ax, v, txt) => { if (!v) return; if (ax === "x") x += v; else y += v; if (why) why.push([ax, v, txt]); };
-  // Reflection (−) ↔ Expression (+)
-  if (p.startsWith("Efforts/")) add("x", .9, "in Efforts");
-  if (p.includes("/Projects/Active/")) add("x", .3, "an active project");
-  if (p.startsWith("Calendar/")) add("x", -.5, "in Calendar");
-  const daily = /Calendar\/(Days|Journal|Journals)\//.test(p);
-  if (daily) add("x", -.3, "a daily or journal note");
-  const source = /Atlas\/Sources\/|Clippings|Readwise/.test(p);
-  if (source) add("x", -.7, "a source or clipping");
-  if (p.startsWith("Atlas/")) add("x", -.25, "in Atlas");
-  if ([...c].some(k => EXPR_COLL.has(k))) add("x", .6, "in a works collection");
-  if ([...c].some(k => REFL_COLL.has(k))) add("x", -.4, "in a reading or people collection");
-  if (/\b(draft|script|outline|launch|newsletter|email|post|video|course|workshop|cohort)\b/i.test(ti)) add("x", .4, "its title names something to ship");
-  if (fl & 1) add("x", .4, "has a status");
-  if (fl & 2) add("x", .4, "has a due date");
-  if (cb) add("x", Math.min(.6, cb*.08), `${cb} checkbox${cb === 1 ? "" : "es"}`);
-  const fpr = fp/(w/100); if (fp) add("x", -Math.min(.6, fpr*.12), `first-person writing (${fp} I/me/my)`);
-  if (q) add("x", -Math.min(.3, q*.03), `${q} question${q === 1 ? "" : "s"}`);
-  // Bottom-up (−) ↔ Top-down (+)
-  if (d.is_map) add("y", .8, "a map");
-  if (fl & 4) add("y", .5, "runs a query");
-  if (d.density) add("y", Math.min(.5, d.density*.6), "lines full of links");
-  if (w > 40 && h) add("y", Math.min(.5, h/(w/100)*.25), `${h} heading${h === 1 ? "" : "s"}`);
-  if (li) add("y", Math.min(.4, li/Math.max(1, w/12)*.5), "lists");
-  if (fl & 1 || d.rank != null) add("y", .2, "tracked with properties");
-  if (source) add("y", .3, "processed from a source");
-  if (daily) add("y", -1.1, "a daily or journal note");
-  if (p.startsWith("+/")) add("y", -.4, "in the inbox");
-  if (d.level === 1) add("y", -.3, "not linked yet");
-  if (w > 250 && !h && li < 3) add("y", -.5, "long free-flowing prose");
-  if (/\b(spark|freewrite|journal|musing|thought)\b/i.test(ti)) add("y", -.3, "a spark or freewrite");
-  return [Math.tanh(x), Math.tanh(y)];
-}
-for (let i=0;i<n;i++) { const [x, y] = senseRules(N[i]); SXR[2*i] = x; SXR[2*i+1] = y; }
+// where each note lands and why (sense.js), by the leanings and strengths in Settings → Sensemakers
+let SENSE = null;
+function senseCompute(){ SENSE = placeSense(N, out, inn, readSense(host.sense ? host.sense() : {})); SXR.set(SENSE.xy); }
+senseCompute();
 // the one-time AI pass (ideaverse-sense-ai.js, keyed by path): notes it never saw (added since) fall back to the rules
 const SAI = null;
 let aiCount = 0;
-for (let i=0;i<n;i++) { const a = SAI && SAI.notes[N[i].path];
-  if (a) { SXA[2*i] = a[0]; SXA[2*i+1] = a[1]; AIW[i] = a[2] || ""; aiCount++; } else { SXA[2*i] = SXR[2*i]; SXA[2*i+1] = SXR[2*i+1]; } }
+function senseAI(){ aiCount = 0; for (let i=0;i<n;i++) { const a = SAI && SAI.notes[N[i].path];
+  if (a) { SXA[2*i] = a[0]; SXA[2*i+1] = a[1]; AIW[i] = a[2] || ""; aiCount++; } else { SXA[2*i] = SXR[2*i]; SXA[2*i+1] = SXR[2*i+1]; } } }
+senseAI();
 let senseSrc = SAI && pref("iv-ssrc", "ai") !== "rules" ? "ai" : "rules";
 SXY = senseSrc === "ai" ? SXA : SXR;
-const quadOf = i => (SXY[2*i] < 0 ? (SXY[2*i+1] >= 0 ? 0 : 2) : (SXY[2*i+1] >= 0 ? 1 : 3));
+const quadOf = i => quadAt(SXY[2*i], SXY[2*i+1]);
 function layoutSense(){
   for (let i=0;i<n;i++) { const p = N[i].path, j = .045;
     SNX[i] = SC_.x + (SXY[2*i] + gauss(p, 61)*j) * SR0;
@@ -929,10 +895,9 @@ function layoutSense(){
 function senseTip(i){ const q = ARCH4[quadOf(i)][0], x = SXY[2*i], y = SXY[2*i+1];
   return `${q}${senseSrc === "ai" && AIW[i] ? ` · “${AIW[i]}”` : ""} · ${x < 0 ? "reflection" : "expression"} ${Math.abs(x).toFixed(2)}, ${y >= 0 ? "top-down" : "bottom-up"} ${Math.abs(y).toFixed(2)}`; }
 function senseWhy(i){   // for the note panel: the archetype and the clues that put it there
-  const why = []; senseRules(N[i], why);
+  const why = SENSE.why(i);
   const fmt = ax => why.filter(r => r[0] === ax).sort((a,b) => Math.abs(b[1]) - Math.abs(a[1])).map(([, v, t]) => `${t} (${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(2)})`).join(", ") || "no clues";
-  const qr = (SXR[2*i] < 0 ? (SXR[2*i+1] >= 0 ? 0 : 2) : (SXR[2*i+1] >= 0 ? 1 : 3));
-  return {q: ARCH4[quadOf(i)][0], x: SXY[2*i], y: SXY[2*i+1], xr: fmt("x"), yr: fmt("y"), ai: senseSrc === "ai" ? (AIW[i] != null ? AIW[i] || "placed" : null) : undefined, rq: ARCH4[qr][0]};
+  return {q: ARCH4[quadOf(i)][0], x: SXY[2*i], y: SXY[2*i+1], xr: fmt("x"), yr: fmt("y"), ai: senseSrc === "ai" ? (AIW[i] != null ? AIW[i] || "placed" : null) : undefined, rq: QUADS[quadAt(SXR[2*i], SXR[2*i+1])]};
 }
 // ---- time: notes appear as they were created; a dot follows where attention went ----
 let senseT = null;                                // null = everything; else a time (ms): only notes created by then
@@ -4775,7 +4740,7 @@ function rad(i){ if (emoAt(i)) return emoSize(i) * .45; if (view === "lincal") r
 let BACON = pref("iv-bacon", false) === true, BACTO = pref("iv-bacto", null), BACCURVE = pref("iv-baccurve", false) === true;   // BACTO: the path of the note to find the way to (null: Home)
 const BAC = { key: "", par: null, to: -1 };
 function baconHome(){ let r = -1, b = -1;
-  // Settings → Show the way home: a note named there (or its path) comes first
+  // Settings → Way home note: a note named there (or its path) comes first
   { const w = (host.wayHome ? host.wayHome() : "").trim().toLowerCase().replace(/\.md$/, ""); if (w) { const i = N.findIndex(d => d.title.toLowerCase() === w || d.path.toLowerCase().replace(/\.md$/, "") === w); if (i >= 0 && vis[i]) return i; } } for (let i=0;i<n;i++) if (vis[i] && N[i].home && !ARCH[i]) { const d = out[i].length + inn[i].length; if (d > b) { b = d; r = i; } }
   if (r < 0) for (let i=0;i<n;i++) if (vis[i] && !ARCH[i] && (r < 0 || byRank(i, r) < 0)) r = i; return r; }
 function baconTarget(){ if (BACTO) { const i = N.findIndex(d => d.path === BACTO); if (i >= 0 && vis[i]) return i; } return baconHome(); }
@@ -7532,7 +7497,7 @@ if (!views.length && !vgroups.length && !(host.savedFolder && host.savedFolder()
 // views and tours are kept in the plugin's data and, once a folder is picked, in a plain JSON file in the vault (the file wins on load)
 let writeT = 0;
 const savedJSON = () => JSON.stringify({ about: "Saved views and recorded tours from Maps of the Ideaverse", saved: new Date().toISOString().slice(0, 10), groups: vgroups, views, tours: typeof tours !== "undefined" ? tours : [], emojis: EMOF }, null, 1);
-function writeSaved(){ if (!host.writeSaved || !host.savedFolder()) return; win.clearTimeout(writeT); writeT = win.setTimeout(() => { void host.writeSaved(savedJSON()); }, 300); }
+function writeSaved(){ const dir = host.writeSaved && host.savedFolder(); if (!dir) return; win.clearTimeout(writeT); writeT = win.setTimeout(() => { if (host.savedFolder() === dir) void host.writeSaved(savedJSON()); }, 300); }   // Sync may have set another folder meanwhile: these aren't its views
 async function ensureFolder(){ if (!host.savedFolder || host.savedFolder()) return true; const d = await host.pickSavedFolder(); syncFolderBtn(); return !!d; }
 // the footer: "Saved in" and a small pill with the folder (click to move it); before you pick one, the pill says Choose folder
 function syncFolderBtn(){ const b = $("#vexport"), d = host.savedFolder ? host.savedFolder() : null;
@@ -7826,13 +7791,16 @@ root.querySelectorAll('input[name="ssrc"]').forEach(r => r.onchange = () => { if
   if (senseT != null) { senseTrail = []; senseSet(+$("#tlrange").value, true); }
   syncSenseSrc(); legend(); morph(true); if (sel >= 0) win.setTimeout(() => select(sel, true), 0); });
 syncSenseSrc();
+// Settings → Sensemakers changed: the notes glide to their new places, and an open note's panel says why
+if (host.onSense) host.onSense(() => { if (dead) return; senseCompute(); senseAI(); if (view !== "sense") return; morph(true); if (sel >= 0) select(sel, true); });
 root.dataset.view = view; syncTimebar(); root.dataset.dome = domeOn() || sphOn() || geo3On() ? "1" : "";
 win.setTimeout(() => { const b = root.querySelector(`#vseg button[data-v="${view}"]`); if (b && isPhone()) b.scrollIntoView({inline:"nearest", block:"nearest"}); }, 50);
 dbg.__ivArc = nm => { const c = CHCAT.find(c => c.short === nm); if (!c) return null; const a = (c.a0 + c.a1)/2, r = $("#cv").getBoundingClientRect(); return [r.left + sx(CH_C.x) + Math.cos(a)*CH_R*k*1.07, r.top + sy(CH_C.y) + Math.sin(a)*CH_R*k*1.07]; };
 dbg.__ivYaw = () => [view, csYaw, sphOn()];
 dbg.__ivLHall = () => { const r = $("#cv").getBoundingClientRect(); return LH.map(b => [b[0] + r.left, b[1] + r.top, b[2], b[3], N[b[4]].title]); };
 dbg.__ivLH = () => { const r = $("#cv").getBoundingClientRect(), b = LH[LH.length - 1]; return b ? [b[0] + r.left, b[1] + r.top, b[2], b[3], N[b[4]].title] : null; };
-dbg.__ivSense = { set: i => senseSet(i, true), steps: () => SSTEPS.length, trail: () => senseTrail.length, t: () => senseT };
+dbg.__ivSense = { set: i => senseSet(i, true), steps: () => SSTEPS.length, trail: () => senseTrail.length, t: () => senseT,
+  at: title => { const i = N.findIndex(d => d.title === title); return i < 0 ? null : { x: SXY[2*i], y: SXY[2*i+1], q: QUADS[quadOf(i)], off: Math.hypot(X[i] - SNX[i], Y[i] - SNY[i]), px: X[i], py: Y[i] }; }, pick: title => select(N.findIndex(d => d.title === title), true) };
 dbg.__ivViews = { snap: () => snapView("t"), apply: v => applySaved(v), list: () => views };   // hook for automated checks
 
 // ---------- recorded tours: Record, click around, Stop. Only the trail of notes is kept (plus the map you started on). ----------
@@ -7854,9 +7822,10 @@ function startRec(){ if (tourRun) endTour(); pendingTour = null; $("#tsave").hid
 function stopRec(){
   if (!rec) return; const r = rec; rec = null; syncRec();
   if (!r.notes.length) { renderTourList(); return; }
-  pendingTour = r; openTourPop();
-  $("#tsave").hidden = false; $("#tname").value = ""; $("#tname").placeholder = `Tour from ${N[PIDX.get(r.notes[0])].title}`.slice(0, 60); $("#tname").focus();
+  nameTour(r);
 }
+function nameTour(r){ pendingTour = r; openTourPop(); const d = N[PIDX.get(r.notes[0])];
+  $("#tsave").hidden = false; $("#tname").value = ""; $("#tname").placeholder = `Tour from ${d ? d.title : "a map"}`.slice(0, 60); $("#tname").focus(); }
 function saveTour(){
   if (!pendingTour) return; const nm = ($("#tname").value || "").trim() || $("#tname").placeholder;
   const t = {name: nm, notes: pendingTour.notes, start: pendingTour.start, saved: new Date().toISOString().slice(0,10)};
@@ -7938,7 +7907,8 @@ dbg.__ivTours = { list: () => tours, run: () => tourRun && {name: tourRun.t.name
 const LN = x => Math.log1p(x), f2 = x => (Math.round(x*100)/100).toFixed(2);
 const MAP_FOLDERS = (D.settings && D.settings.map_folders) || ["Atlas/Maps"], MAP_COLLS = (D.settings && D.settings.map_collections) || ["Maps", "Views"];   // from scanner.py settings
 function mapWhy(d){
-  const mf = MAP_FOLDERS.find(f => d.path === f || d.path.startsWith(f + "/")); if (mf) return `it lives in ${mf}, a maps folder`;
+  const mt = MAP_FOLDERS.find(f => isTag(f) && hasTag(d.tags, f)); if (mt) return `it's tagged ${mt}, a maps tag`;
+  const mf = MAP_FOLDERS.find(f => !isTag(f) && (d.path === f || d.path.startsWith(f + "/"))); if (mf) return `it lives in ${mf}, a maps folder`;
   if (/\bMOC\b/.test(d.title)) return "“MOC” is in its title";
   const c = (d.collections || []).map(x => x.toLowerCase()), mc = MAP_COLLS.find(m => c.includes(m.toLowerCase()));
   if (mc) return `it's in the ${mc} collection`;
@@ -8579,7 +8549,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   // Show the way home (Kevin Bacon): from the note you're on, the fewest links back to Home, or to a note you choose
   const bcSw = DI.p.createEl("label", { cls: "pmaps drow", attr: { "aria-label": "Kevin Bacon: from the note you're on, light up the fewest links back to Home (or a note you choose)" } }); const bcCb = bcSw.createEl("input", { type: "checkbox" }); bcSw.createEl("i", { cls: "sw" }); bcSw.createSpan({ text: "Show the way home" });
   const bcTo = DI.p.createDiv({ cls: "bacto" }); bcTo.createSpan({ cls: "btl", text: "To" }); const bcName = bcTo.createEl("button", { cls: "bcname", attr: { type: "button", "aria-label": "Choose the note to find the way to" } });
-  const bcBtns = bcTo.createSpan({ cls: "bcbtns" }), bcUse = bcBtns.createEl("button", { cls: "pchip", text: "Use this note", attr: { type: "button" } }), bcHome = bcBtns.createEl("button", { cls: "pchip", text: "Default", attr: { type: "button", title: "Head for the default note again (set in Settings → Show the way home)" } });
+  const bcBtns = bcTo.createSpan({ cls: "bcbtns" }), bcUse = bcBtns.createEl("button", { cls: "pchip", text: "Use this note", attr: { type: "button" } }), bcHome = bcBtns.createEl("button", { cls: "pchip", text: "Default", attr: { type: "button", title: "Head for the default note again (set in Settings → Way home note)" } });
   const syncBac = () => { bcCb.checked = BACON; bcTo.hidden = !BACON; if (!BACON && typeof bcClose === "function") bcClose(); const t = baconTarget(); bcName.setText(t >= 0 ? N[t].title : "nothing"); bcUse.disabled = sel < 0 || (t >= 0 && sel === t); bcHome.hidden = !BACTO;
     bcUse.title = sel < 0 ? "Click a note on the map first" : `Find the way to ${N[sel].title} instead`; };
   bcCb.onchange = () => { BACON = bcCb.checked; save("iv-bacon", BACON); syncBac(); draw(); };
@@ -8999,6 +8969,9 @@ if (following) win.setTimeout(() => followPath(host.activePath && host.activePat
 return {
   destroy(){ dead = true; xCall("destroy"); closeEds(); for (const o of Object.values(EDS)) o.el.remove(); pvLayer.remove(); ro.disconnect(); popObs.disconnect(); for (const id of frames) win.cancelAnimationFrame(id); frames.clear();
     win.clearTimeout(senseTimer); win.clearTimeout(pTimer); driftStop(); tip.remove(); },
+  /** A tour being recorded, or waiting for its name (null: neither). Given one, this map carries it on: the map it began in was drawn again. */
+  recording(t){ if (!t) return rec || pendingTour ? { rec, pending: pendingTour, name: $("#tname").value } : null;
+    rec = t.rec; syncRec(); if (t.pending) { nameTour(t.pending); $("#tname").value = t.name; } return t; },
   openNote(path){ const i = PIDX.get(path); if (i != null) navTo(i); },
   // a map embedded in a note (0.8.171): show a saved view, by name or as the view itself (from a .moti file)
   async showSaved(spec){ await savedReady; if (dead) return false; const v = spec && typeof spec === "object" ? spec : views.find(x => x.name.toLowerCase() === String(spec || "").trim().toLowerCase());

@@ -2451,5 +2451,24 @@ body.iv-cover .ivm .ivm-orb.lv4:hover .orbd{transform:translate(-50%,-58%) scale
 body.iv-cover .ivm .ivm-orb.lv4.drag .orbd{transform:translate(-50%,-58%) scale(1.25)}
 body.iv-cover .ivm .ivm-orb.lv4.cur .orbd{filter:drop-shadow(0 0 1.5px var(--ink))}
 body.iv-cover .ivm .ivm-orbs.holo .ivm-orb.lv4 .orbd{border-width:0 7px 12px}
+/* Settings → Sensemakers: a row per tag or folder, its name on top and a slider each way under it */
+.ivm-steps > div + div { margin-top: 6px; }
+.ivm-steps { overflow-wrap: anywhere; }
+.setting-item.ivm-lean-item { flex-wrap: wrap; }
+.ivm-leans { display: grid; gap: 8px; flex: none; width: 100%; }
+.ivm-leans:empty { display: none; }
+.ivm-lean { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 6px 20px; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--setting-items-radius, var(--radius-m)); background: var(--setting-items-background, transparent); }
+.ivm-lean-top, .ivm-lean > .ivm-miss { grid-column: 1 / -1; }
+.ivm-lean > .ivm-miss { font-size: var(--font-ui-smaller); }
+.ivm-lean > .ivm-miss:empty { display: none; }
+.ivm-lean-top { display: flex; align-items: center; gap: 4px; }
+.ivm-lean-top input { flex: 1 1 0; min-width: 0; }
+.ivm-lean-q { flex: 0 0 6.5em; margin-left: 8px; font-weight: var(--font-medium); }
+.ivm-lean-ax { display: flex; align-items: center; gap: 8px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.ivm-lean-ax input { flex: 1 1 0; width: 0; min-width: 0; }
+.ivm-lean-ax .slider-value, .ivm-pct ~ .slider-value { display: none; } /* newer Obsidians put a number by every slider; the labels, or our %, say it here */
+.ivm-lean-ax span { flex: 0 0 5.6em; }
+.ivm-lean-ax span:first-child { text-align: right; }
+.ivm-pct { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 /* (0.9.154) scrollbars hidden the WebKit way only: the community scorecard counts scrollbar-width against the plugin */
 .ivm-card .cardstrip::-webkit-scrollbar,.ivd-strip::-webkit-scrollbar,.ivd .ivd-card .cardstrip::-webkit-scrollbar,.ivm .ivm-orbs.holo::-webkit-scrollbar{display:none}

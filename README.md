@@ -58,7 +58,9 @@ Starfield's menu lets you switch to 3D, set how strongly the galaxies glow (Clea
 
 ### Sensemakers
 
-Sensemakers sorts your notes into four ways of working with ideas. A Synthesizer reflects from the top down, a Producer expresses from the top down, an Inner Guide reflects from the bottom up, and a Creative expresses from the bottom up. Each note is placed by simple rules about where it lives and how it's written, such as its folder, its headings and lists, its checkboxes and due dates, and whether it's written in the first person. No AI is involved. Click a note to see exactly which clues placed it. **Show emojis** in its gear puts each note's emoji in place of its dot, as on Linear Calendar.
+Sensemakers sorts your notes into four ways of working with ideas. A Synthesizer reflects from the top down, a Producer expresses from the top down, an Inner Guide reflects from the bottom up, and a Creative expresses from the bottom up. Each note is placed by simple rules about where it lives and how it's written, such as its folder, its headings and lists, its checkboxes and due dates, and whether it's written in the first person. No AI is involved. Click a note to see exactly which clues placed it.
+
+**Settings → Sensemakers** sets where each kind of note leans. Give a #tag or folder a row and drag its two sliders, Reflection to Expression and Bottom-up to Top-down; an open map moves as you do. **Suggest rows** adds one for each common kind of note your tags or top folders name. Below the rows, three more sliders set how much the way a note is written counts, how far notes are drawn toward the ones they're linked with, and how evenly crowded notes are spread. **Show emojis** in its gear puts each note's emoji in place of its dot, as on Linear Calendar.
 
 ![Sensemakers: the four quadrants, with a note's reasons in the panel](docs/sensemaking.png)
 <sub>Sensemakers in the Soft Paper theme. The panel explains why this note counts as a Synthesizer.</sub>
@@ -209,11 +211,11 @@ A note's score counts the links coming in, the links going out, links that go bo
 
 The first time it runs, the plugin looks for home notes named Home, Home Base or Home Pro, and for folders named Maps. In **Settings → Maps of the Ideaverse**, you can also leave folders out, mark an archive folder to show as its own layer, keep a folder hidden until you pick it, and choose how many notes reach Level 5.
 
-Notes are dated by their `created` property. Capitalization doesn't matter, and similar names like `createdAt`, `date created` and `date` work too. You can add your own property names or reorder them in Settings → Date property, and the first one a note has wins. If a note has no date property, its date comes from a date in the file name, or else from when the file was made. A month or year on its own, like `2024-05` or `2024`, counts as the first day of that month or year. If your file dates come from git or a sync service, turn off Dates from files and use your own property instead.
+Notes are dated by their `created` property. Capitalization doesn't matter, and similar names like `createdAt`, `date created` and `date` work too. You can add your own property names or reorder them in Settings → What's on the map → Date property, and the first one a note has wins. If a note has no date property, its date comes from a date in the file name, or else from when the file was made. A month or year on its own, like `2024-05` or `2024`, counts as the first day of that month or year. If your file dates come from git or a sync service, turn off Dates from files and use your own property instead.
 
 If your vault uses different property names, such as `collection` instead of `collections` or `parent` instead of `up`, you can set them in Settings → Property names. Up, Related, Collections and Rank each accept a list of names separated by commas.
 
-The map reads `[[wikilinks]]`. If your vault also has markdown links to notes, like `[text](folder/Note.md)`, turn on Settings → Markdown links.
+The map reads `[[wikilinks]]`. If your vault also has markdown links to notes, like `[text](folder/Note.md)`, turn on Settings → What's on the map → Markdown links.
 
 ## Privacy
 
