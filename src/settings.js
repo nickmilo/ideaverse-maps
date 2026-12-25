@@ -1,5 +1,6 @@
 import { PluginSettingTab, Setting, TFolder, normalizePath } from "obsidian";
 import { DEFAULTS, dateKeys } from "./scan.js";
+import { setSavedFolder } from "./savedfile.js";
 
 const list = v => String(v || "").split(/[\n,]/).map(s => s.trim()).filter(Boolean).map(s => normalizePath(s)).filter(s => s && s !== "/");
 
@@ -16,9 +17,11 @@ export function detectDefaults(app) {
 export class MapsSettingTab extends PluginSettingTab {
   constructor(app, plugin) { super(app, plugin); this.plugin = plugin; }
 
+  hide() { if (this.leaveFolder) this.leaveFolder(); super.hide(); }   // closed with the cursor still in the saved views folder
+
   display() {
     const { containerEl } = this, p = this.plugin, s = p.settings;
-    containerEl.empty();
+    this.leaveFolder = null; containerEl.empty();
     const save = async () => { await p.saveSettings(); p.setDirty(); p.graph = null; };
     // a line under folder fields naming any folder that isn't in the vault (capitals don't matter)
     const folders = new Set(this.app.vault.getAllLoadedFiles().filter(f => f instanceof TFolder).map(f => f.path.toLowerCase()));
@@ -87,9 +90,11 @@ export class MapsSettingTab extends PluginSettingTab {
       .onChange(async v => { s.wayHome = v.trim(); await p.saveSettings(); }));
 
     new Setting(containerEl).setName("Saved views and tours").setHeading();
-    new Setting(containerEl).setName("Folder").setDesc("The folder that keeps your saved views and tours (one JSON file, updated as you save). Left empty, the map asks before your first save. Use / for the vault root.").addText(t => t
-      .setPlaceholder("Folder/path").setValue(s.viewsFolder || "")
-      .onChange(async v => { const x = v.trim(); s.viewsFolder = x === "/" ? "/" : list(x)[0] || ""; await p.saveSettings(); }));
+    new Setting(containerEl).setName("Folder").setDesc("The folder that keeps your saved views and tours (one JSON file, updated as you save). Left empty, the map asks before your first save. Use / for the vault root. Each folder has its own views: one with no views file starts with a copy of yours, and one that has a file opens that. Pick the old folder again to go back.").addText(t => {
+      // set once you leave the field or press Enter, not as you type (nor when you switch to another window, or the tab is drawn again)
+      const set = () => { const x = t.getValue().trim(), f = x === "/" ? "/" : list(x)[0] || ""; if (this.leaveFolder === set && f !== (s.viewsFolder || "")) void setSavedFolder(p, f); };
+      t.setPlaceholder("Folder/path").setValue(s.viewsFolder || ""); this.leaveFolder = set;
+      for (const on of ["change", "blur"]) t.inputEl.addEventListener(on, () => { if (t.inputEl.ownerDocument.hasFocus()) set(); }); });
 
     new Setting(containerEl).setName("Idea Emergence levels").setHeading();
     new Setting(containerEl).setName("Home notes").setDesc("Always Level 5. Note names, one per line.").addTextArea(t => t
