@@ -2426,6 +2426,16 @@ body.ivm-grabbing,body.ivm-grabbing *{cursor:grabbing}
 .ivd.ivd-links .ivd-a{font-size:11.75px;width:15px}
 .ivd.ivd-links .ivd-here .ivd-ht{font-size:var(--font-ui-small,13px)}
 .ivd.ivd-links .ivd-row .ivd-n{font-size:10.75px}
+/* the Filter menu fits its row of list switches on one line (as far as the map allows) */
+.ivm header.tb2 #filtpop{min-width:min(var(--fhw, 0px),calc(100cqw - 24px))}
+.ivm .fheads .fhb{white-space:nowrap}
+.ivm .seg.mdeg button[aria-disabled="true"]{opacity:.4;cursor:default}
+.ivm .mcol .mdhint{margin:0 0 4px;padding:0 2px}
+.ivm .mcol .mdhint[hidden]{display:none}
+/* Filter → Tags: nested tags sit under their parent, a step in */
+.ivm .blist .tgb > .tgb{margin-left:14px}
+.ivm .blist .tgb > label.bqv{padding-left:40px}
+.ivm .blist.tlist input{margin:0}
 /* 0.9.129, Nick: the panes looked darker than Backlinks beside them in Soft Paper. .ivd (the Mini Deck) paints --background-secondary; a pane in Obsidian's sidebar shows whatever the theme gives its views */
 .ivd.ivd-links{background:transparent}
 /* 0.9.130, Nick: a little less gap between the Recents and Links HUDs. Recents (paired) ends 10px closer under its last row, so Links rides up with it; the two shapes still don't touch */
