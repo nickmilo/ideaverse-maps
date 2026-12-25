@@ -413,12 +413,12 @@ export class LinksPaneView extends DeckView {
       m.addSeparator(); hd_("Middle");
       it_("col", sp => { sp.append("Show "); tx(sp, "Idea", "ivd-mc-upp"); sp.append(" "); tx(sp, "Emergence", "ivd-mc-rel"); sp.append(" "); tx(sp, "link", "ivd-mc-up"); sp.append(" "); tx(sp, "colors", "ivd-mc-down"); });
       if (SO === "lvl") it_("lvh", "Show Idea Emergence headers", h => tx(h, "LEVEL 5", "ivd-mhh"));
-      it_("unreq", "Show unrequited links only", h => tx(h, "←", "ivd-mha"));   /* notes that link here that this note doesn't link back to; the rest dim (0.9.107) */   /* rows indent under their group header, like an outline (0.9.103) */   /* only while sorted by Idea Emergence (0.9.73); in Middle (0.9.89) */
+      it_("unreq", "Highlight unrequited links", h => tx(h, "←", "ivd-mha"));   /* notes that link here that this note doesn't link back to; the rest dim (0.9.107) */   /* rows indent under their group header, like an outline (0.9.103) */   /* only while sorted by Idea Emergence (0.9.73); in Middle (0.9.89) */
       m.addSeparator(); hd_("Right");
       /* the score column holds one thing: while link score or a time fills it, relevance shows unchecked and greyed, its own setting kept (0.9.87) */
       it_("rel", "Show relevance scores", h => tx(h, "82", "ivd-mhn"), TAKEN);
       const EMG = SO === "lvl" || SO === "remg" || SO === "az" || SO === "za";   /* link score under the file-name sorts too (0.9.97) */
-      if (EMG) it_("lsc", "Show link score", h => tx(h, "9.9", "ivd-mhn"));   /* the score that sets each note's level, in place of relevance (0.9.80) */
+      if (EMG) it_("lsc", "Show link scores", h => tx(h, "9.9", "ivd-mhn"));   /* the score that sets each note's level, in place of relevance (0.9.80) */
       if (MOD) it_("age", "Show time since modified", h => tx(h, "6d", "ivd-mhn")); if (CRE) it_("cage", "Show time since created", h => tx(h, "3y", "ivd-mhn"));   /* each offered only while its sort is on (0.9.66) */
 
       this.menuUnder(m, db); };
