@@ -1,7 +1,7 @@
 /* Maps of the Ideaverse: the map itself. Ported from the standalone HTML map (index.html) with its logic intact:
    the page's code runs inside the plugin's view, scoped to `root`, with Obsidian handling storage, events and notes. */
 import { Menu, Notice, Platform, sanitizeHTMLToDom, setIcon } from "obsidian";
-import { parseDay } from "./scan.js";
+import { foldStatus, parseDay, statusSet } from "./scan.js";
 import { LEAD_EMO, LINKHELP, LVGRAD, setCover } from "./spot.js";
 import { MK_CLASSIC, MK_DEFAULT, mkDefs, mkRender, mkSvg, mkValid } from "./mark.js";
 
@@ -1267,7 +1267,9 @@ let tmBy = pref("iv-tmby", "folders") === "tags" ? "tags" : "folders", TMOFF = n
 const tmTagsOn = () => tmBy === "tags" && HASTAGS;
 // Bookshelf and Chord by tags: show nested tags too (Bookshelf: a labelled run per nested tag; Chord: an arc per nested tag, grouped by family)
 let TAGNEST = pref("iv-tagnest", false) === true;
-function tmTag(i){ const ts = N[i].tags; if (!ts || !ts.length) return TMOFF.has("") ? null : ""; for (const t of ts) if (!TMOFF.has(t.split("/")[0].toLowerCase())) return t; return null; }
+// Status tags (Settings): a last level like 🟥 folds into the tag above it, so #input/video/🟥 groups with #input/video when tags are nested
+const STAG = statusSet(host.statusTags ? host.statusTags() : []);
+function tmTag(i){ const ts = N[i].tags; if (!ts || !ts.length) return TMOFF.has("") ? null : ""; for (const t of ts) if (!TMOFF.has(t.split("/")[0].toLowerCase())) return STAG.size ? foldStatus(t, STAG) : t; return null; }
 tagHide = { on: () => { if (!HASTAGS || !TMOFF.size) return false; try { const v = curV(); return (v === "treemap" && tmBy === "tags") || (v === "shelf" && shelfSort === "tag") || (v === "chord" && chordBy === "tags"); } catch (e) { return false; /* still starting up */ } }, hid: i => tmTag(i) == null };
 const tagOf = i => tmTag(i) || "", tagTop = i => tagOf(i).split("/")[0], tagSub = i => tagOf(i).split("/")[1] || "";
 let chordBy = ["time", "tags"].includes(pref("iv-chordby", "folders")) && (pref("iv-chordby", "folders") !== "tags" || HASTAGS) ? pref("iv-chordby", "folders") : "folders";   // Chord, Corona and Tesla: arcs by folder, or by year (clockwise from 12 o'clock)
