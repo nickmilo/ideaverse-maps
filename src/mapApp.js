@@ -2,7 +2,8 @@
    the page's code runs inside the plugin's view, scoped to `root`, with Obsidian handling storage, events and notes. */
 import { Menu, Notice, Platform, sanitizeHTMLToDom, setIcon } from "obsidian";
 import { foldStatus, hasTag, isTag, parseDay, statusSet } from "./scan.js";
-import { LEAD_EMO, LINKHELP, LVGRAD, setCover } from "./spot.js";
+import { LEAD_EMO, emojiRules, noteEmoji } from "./emoji.js";
+import { LINKHELP, LVGRAD, setCover } from "./spot.js";
 import { MK_CLASSIC, MK_DEFAULT, mkDefs, mkRender, mkSvg, mkValid } from "./mark.js";
 
 export const VIEWS_ON = ["cockpit", "kandinsky", "arena", "compass", "emergence", "spacetime", "gravity", "stars", "sense", "chord", "quincunx", "shelf", "tree", "treemap", "skyline", "planet", "lincal", "spiral", "lifeline", "posters", "builder", "graph", "mosaic", "people", "ideaverse"];   // Space-Time, the domes and Chord are reached through ⋯ → Experimental; ARC stays in the lab
@@ -108,9 +109,8 @@ const setEmoOn = (v, on) => { EMON = { ...EMON, [ekey(v)]: !!on }; save("iv-emon
 // the maps where an emoji reads well in place of a dot (0.7.60); not where notes are boxes, tiles or books (Treemap, Mosaic, Bookshelf, Skyline), cards (Base Builder, Posters) or Corona's sphere (Chord, Corona and Tesla are one map, "chord", in three shapes)
 const EMOK = new Set(["lincal", "emergence", "spacetime", "sense", "gravity", "stars", "graph", "ideaverse", "chord", "spiral", "lifeline", "tree"]);
 const emoAny = () => Object.keys(EMON).some(k_ => EMON[k_] === true);
-// Display → Assign emojis (0.7.57): folder → emoji, kept with your saved views; a note takes the emoji of its deepest folder that has one,
-// and only a note with none falls back to the base column (Settings → Emoji labels)
-const emos = o => Object.assign(Object.create(null), o);   // folder → emoji, any folder name (no prototype)
+// Settings → Tags and emojis → Folder and tag emojis: folder or #tag → emoji, kept with your saved views. noteEmoji in emoji.js says which one a note takes
+const emos = o => Object.assign(Object.create(null), o);   // any folder name (no prototype)
 let EMOF = emos(host.saved ? host.saved.get().emojis : {});
 let EMOI = null;   // note index → its emoji
 /* collection links on the map (0.8.296): a picked note's collections (Concepts, Things…) draw as coral links,
@@ -122,11 +122,12 @@ const CIDX = new Map(); N.forEach((d, i) => { if (d.archive) return; const k_ = 
 const collOf = (i, any) => { if (!(COLLON || any) || i < 0) return []; const r_ = []; for (const c of N[i].collections || []) { const j = CIDX.get(String(c).replace(/^\[\[|\]\]$/g, "").split("/").pop().toLowerCase()); if (j != null && j !== i && !r_.includes(j)) r_.push(j); } return r_; };
 let COLLS = { i: -2, s: new Set() }; const collSet = i => { if (COLLS.i !== i) COLLS = { i, s: new Set(collOf(i, true)) }; return COLLS.s; };
 let VISV = 0, RECCK = true;   // bumps whenever what shows changes (Recent caches by it)
-const emoBuild = () => { const has = Object.keys(EMOF).length > 0;
-  EMOI = N.map(d => { const m0 = LEAD_EMO.exec(String(d.title || "")); if (m0) return m0[1];   /* an emoji leading the file name wins (0.9.102) */ if (has) { let q = d.path; while (q.includes("/")) { q = q.slice(0, q.lastIndexOf("/")); if (EMOF[q]) return EMOF[q]; } } return EMO ? EMO.get(d.path) : undefined; }); };
+const EMOWN = !!(host.tagEmojis && host.tagEmojis()), EMOST = statusSet(host.statusTags ? host.statusTags() : []);   // Settings → Emojis from tags, and the status levels it skips
+const emoSet = () => EMOWN || Object.keys(EMOF).length > 0;   // there are emojis without a base
+const emoBuild = () => { const by = { rules: emojiRules(EMOF), own: EMOWN, status: EMOST, base: EMO }; EMOI = N.map(d => noteEmoji(d, by) || undefined); };
 emoBuild();
-const loadEmo = async () => { if (!host.emojis) return Object.keys(EMOF).length ? "" : "Emoji labels need a newer Obsidian"; if (emoBusy) return emoBusy; emoBusy = (async () => { const r = await host.emojis(); emoBusy = null;
-  if (r.err) { EMO = null; emoBuild(); return Object.keys(EMOF).length ? "" : `Couldn't read emojis: ${r.err}`; } EMO = new Map(Object.entries(r.map)); emoBuild(); return ""; })(); return emoBusy; };
+const loadEmo = async () => { if (!host.emojis) return emoSet() ? "" : "Emoji labels need a newer Obsidian"; if (emoBusy) return emoBusy; emoBusy = (async () => { const r = await host.emojis(); emoBusy = null;
+  if (r.err) { EMO = null; emoBuild(); return emoSet() ? "" : `Couldn't read emojis: ${r.err}`; } EMO = new Map(Object.entries(r.map)); emoBuild(); return ""; })(); return emoBusy; };
 // Linear Calendar with Show emojis: a note's emoji takes the place of its dot, bigger the higher its level; notes with no emoji keep their dot
 // where emojis replace dots: Linear Calendar (its own switch) and Emergence with Space-Time (theirs, 0.7.56)
 const emoOK = () => EMOK.has(view) && !(view === "chord" && CSPH === "out") && !DOME[view];
@@ -2788,7 +2789,7 @@ function ckSFDraw(g, W, VH, cx, cy, F, font){ const sf = ckSF(), dpr = win.devic
   const cyw = Math.cos(CK.yaw), syw = Math.sin(CK.yaw), cp = Math.cos(CK.pitch), sp = Math.sin(CK.pitch), [X0, Y0, Z0] = CK.P;
   /* the star under the pointer (0.8.98): only when the pointer has rested, the ship isn't racing and nothing else is under it; within 9 px */
   const hm = CK.mouse && !CK.drag && !CK.auto && Math.abs(CK.v) < 500 && win.performance.now() - CK.mouseT > 140 && CK.hovS < 0 && !CK.mouseOnPanel ? CK.mouse : null; let hb = 81, hi = -1, hp = null;
-  /* emojis (0.8.102): a note with an emoji (Display → Assign emojis, or the base column) shows it in place of its star once it's near enough to read */
+  /* emojis (0.8.102): a note with an emoji (a folder emoji, or the base column) shows it in place of its star once it's near enough to read */
   const emoL = CKX.emo && EMOI ? [] : null;
   const TLp = senseT != null, tnow = performance.now(), flash = [];   /* the Timelapse in the Starship (0.8.348): only the notes made by the date show; each new one flares as it's born */
   for (let i = 0; i < n; i++) { if (!vis[i] || (TLp && !born(i) && i !== ck)) continue; const dx = P[3 * i] - X0, dy = P[3 * i + 1] - Y0, dz = P[3 * i + 2] - Z0, xc = cyw * dx - syw * dz, z1 = syw * dx + cyw * dz, yc = cp * dy - sp * z1, zc = sp * dy + cp * z1;
@@ -5591,7 +5592,7 @@ function drawHudLinks(){ HUDBOX = null; if (view === "cockpit") { hudPv(-1); ret
   if (HUDHOV >= 0 && LKHV && LKHV.isConnected && vis[HUDHOV]) { const q = LKHV.getBoundingClientRect(); ctx.save(); ctx.globalAlpha = .6; ctx.strokeStyle = css.accent || css.ink || "#ddd"; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(q.left - c.left + 2, q.top + q.height / 2 - c.top); ctx.lineTo(sx(X[HUDHOV]), sy(Y[HUDHOV])); ctx.stroke(); ctx.restore(); } }
 /* ---------- Recent (0.8.235): the notes changed most lately, newest first, in the upper right,
-   in the HUD's own style (the same gentle arc, a hairline border round it). About ten show; the wheel scrolls on to thirty. A note's emoji (Display → Assign emojis,
+   in the HUD's own style (the same gentle arc, a hairline border round it). About ten show; the wheel scrolls on to thirty. A note's emoji (a folder emoji,
    or the base column) leads its row, its age trails it. Click to open it as the primary note; the header tucks it away. Above the Links HUD when both are on */
 /* ---------- Recents (0.8.237): the notes changed most lately,
    newest first, behind a tab on the map's right edge, above the Links tab. It opens a small panel (a hairline border, its own scroll): each row its emoji
@@ -6741,7 +6742,7 @@ function goEmDome(m){ closePops(); DOME.emergence = true; save("iv-dome", DOME);
 // Emergence ▾: Main, Space-Time or Planetarium (stand inside, Level 5 overhead)
 POPS.push(['#vseg button[data-v="emergence"]', "#emerpop", "#vsegms"]);
 const syncEmd = () => root.querySelectorAll('input[name="emd"]').forEach(r => r.checked = view === "spacetime" ? r.value === "spacetime" : r.value === (DOME.emergence ? "dome" : EMCOVER ? "cover" : "flat"));
-// Emergence's gear: Show emojis, like Linear Calendar's (each note's emoji in place of its dot, bigger by level; Settings → Emoji labels says where they come from)
+// Emergence's gear: Show emojis, like Linear Calendar's (each note's emoji in place of its dot, bigger by level; Settings → Tags and emojis says where they come from)
 { const r = $("#emerpop").createEl("label", { cls: "mini lcemo ememo" }); const cb = r.createEl("input", { type: "checkbox" }); cb.checked = emoOn("emergence"); { const f0 = FUI.emosw; FUI.emosw = () => { if (f0) f0(); cb.checked = emoOn("emergence"); }; } r.createEl("i", { cls: "sw" }); r.createSpan({ text: "Show emojis" });
   const st = $("#emerpop").createDiv({ cls: "pn lcemost" });
   cb.onchange = async () => { setEmoOn("emergence", cb.checked); st.setText(""); if (cb.checked && !EMO) { const e_ = await loadEmo(); if (e_) st.setText(e_); } relayout(false); draw(); }; }
@@ -6900,8 +6901,8 @@ const LCUI = (() => { const c = $("#lcctl"); for (const el of [...c.children]) e
     t_ = win.setTimeout(() => { if (view === "lincal") morph(true, () => fitTarget()); }, commit ? 0 : 120); };
   a.oninput = b.oninput = () => upd(false); a.onchange = b.onchange = () => upd(true);
   for (const [el, d] of [[pv, -1], [nx, 1]]) el.onclick = e => { e.stopPropagation(); const [y0, y1] = lcClamp(); const sh_ = Math.max(y0 - LCR0, Math.min(y1 - LCR1, d)); LCR0 += sh_; LCR1 += sh_; save("iv-lcr0", LCR0); save("iv-lcr1", LCR1); syncLC(); if (view === "lincal") morph(true, () => fitTarget()); };
-  // Show emojis: each note's emoji from a base (Settings → Emoji labels; by default your Recents base's ✨ column), just left of its dot
-  { const r = c.createEl("label", { cls: "mini lcemo", attr: { title: "Each note's emoji from a base column (Settings → Emoji labels), beside its dot" } }); const cb = r.createEl("input", { type: "checkbox" }); cb.checked = emoOn("lincal"); { const f0 = FUI.emosw; FUI.emosw = () => { if (f0) f0(); cb.checked = emoOn("lincal"); }; } r.createEl("i", { cls: "sw" }); r.createSpan({ text: "Show emojis" });
+  // Show emojis: each note's emoji from a base (Settings → Tags and emojis; by default your Recents base's ✨ column), just left of its dot
+  { const r = c.createEl("label", { cls: "mini lcemo", attr: { title: "Each note's emoji from a base column (Settings → Tags and emojis), beside its dot" } }); const cb = r.createEl("input", { type: "checkbox" }); cb.checked = emoOn("lincal"); { const f0 = FUI.emosw; FUI.emosw = () => { if (f0) f0(); cb.checked = emoOn("lincal"); }; } r.createEl("i", { cls: "sw" }); r.createSpan({ text: "Show emojis" });
     const st = c.createDiv({ cls: "pn lcemost" });
     cb.onchange = async () => { setEmoOn("lincal", cb.checked); st.setText(""); if (cb.checked) { const e_ = await loadEmo(); if (e_) st.setText(e_); } draw(); }; }
   /* the year layer's switches (0.8.170) */
@@ -7530,13 +7531,12 @@ let { views, groups: vgroups, tours } = host.saved ? host.saved.get() : { views:
 let curView = "";
 // your own groups of views, in your order; a view names its group in v.group, and one with none sits under the groups
 const put = part => { if (host.saved) host.saved.put(part, pullSaved); }, saveGroups = () => put({ groups: vgroups }), saveViews = () => put({ views }), saveTours = () => put({ tours });
-const saveEmo = o => { EMOF = o; put({ emojis: EMOF }); emoBuild(); draw(); };   // o: a new object
 /** The views changed outside this map: another map, another device, or the views file. What has the same name stays the same object,
     so a rename, a drag or a tour under way goes on with it; the list redraws once a rename or a drag is over. */
 function pullSaved(){ const s = host.saved.get(), emo = JSON.stringify(s.emojis) !== JSON.stringify(EMOF);
   const into = (was, now) => now.map(x => { const o = was.find(y => y.name === x.name); if (!o) return x; for (const k_ of Object.keys(o)) delete o[k_]; return Object.assign(o, x); });
   views = into(views, s.views); vgroups = into(vgroups, s.groups); tours = into(tours, s.tours);
-  if (emo) { EMOF = emos(s.emojis); emoBuild(); draw(); if (FUI.emo) FUI.emo(); }
+  if (emo) { EMOF = emos(s.emojis); emoBuild(); RECKEY = ""; recSync(); draw(); }
   const a = doc.activeElement; if (VDRAG || a && a.tagName === "INPUT" && $("#vlist").contains(a)) vLate = true; else renderViewList(); renderTourList(); syncFolderBtn(); }
 const hasFolder = () => !host.savedFolder || !!host.savedFolder();
 async function ensureFolder(){ if (hasFolder()) return true; const d = await host.pickSavedFolder(); syncFolderBtn(); return !!d; }
@@ -8601,55 +8601,9 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   { const reHR = () => win.setTimeout(() => { if (dead) return; recSync(); if (HUDTAB && !HUDTAB.hidden) { const c = cv.getBoundingClientRect(), mr = $("#main").getBoundingClientRect(); HUDTAB.setCssProps({ "--hr": Math.max(0, Math.round(mr.right - c.right + (view === "cockpit" ? 0 : sideW()))) + "px" }); } draw(); }, 0);
     for (const id of ["#effpanel", "#scorepanel", "#callpanel"]) { const p_ = $(id); if (p_) new MutationObserver(reHR).observe(p_, { attributes: true, attributeFilter: ["hidden"] }); } }
   const thSec = DI.p.createDiv({ cls: "fsec thsec" }); thSec.createDiv({ cls: "pt", text: "Theme" });
-  // Assign emojis: a folder tree like Filter → Folders; pick an emoji for a folder and every note in it gets it (the deepest folder wins)
-  { const EG = ["📅","🗓️","🗺️","🧭","💡","✨","🧠","🌱","🌳","🔥","⭐","🌍","📚","📖","✍️","📝","🎬","🍿","🎵","🎙️","🎨","📷","🎮","🏛️","👤","👥","💼","💰","🎯","🚀","🛠️","⚙️","🧪","🔭","🎓","📦","🗂️","🏠","❤️","🏃","🧘","🍎","☕","🌊","⛰️","🌙","☀️","🌀"];
-    const link = DI.p.createEl("button", { cls: "drow dlink emolink", text: "Assign emojis ›", attr: { type: "button" } });
-    const pg = DI.p.createDiv({ cls: "emopage" }), hd = pg.createDiv({ cls: "emohd" });
-    const back = hd.createEl("button", { cls: "emoback", attr: { type: "button", "aria-description": "Back to Display" } }); setIcon(back, "chevron-left"); hd.createSpan({ cls: "pt", text: "Assign emojis" });
-    pg.createDiv({ cls: "emohelp", text: "Pick an emoji for a folder and every note in it gets one. A subfolder's emoji wins over its folder's." });
-    const list = pg.createDiv({ cls: "emolist" }), ft = pg.createDiv({ cls: "emoft" });
-    const imp = ft.createEl("button", { cls: "pchip emoimp", text: "Copy emojis from a base column", attr: { type: "button" } }), st = ft.createDiv({ cls: "pn emost" });
-    ft.createDiv({ cls: "emowhere", text: "Turn on Show emojis in a map's gear to see them there (most maps with dots have it)." });
-    const open = new Set(); let pick = null;   // folders showing their subfolders; the folder whose picker is open
-    const first = v => { const g = [...new Intl.Segmenter().segment(v.trim())]; return g.length ? g[0].segment : ""; };
-    const setEmo = (f, e_) => { const o = emos(EMOF); if (e_) o[f] = e_; else delete o[f]; saveEmo(o); };
-    const render = () => { list.empty();
-      const row = (f, depth) => { const t = FT.get(f); if (!t) return; const own = EMOF[f], kids = t.kids.length > 0;
-        const r = list.createDiv({ cls: "frow emorow" + (pick === f ? " picking" : "") }); r.setCssProps({ "--d": String(depth) });
-        const b = r.createEl("button", { cls: "emob" + (own ? " on" : ""), attr: { type: "button", "aria-description": own ? `Change the emoji for ${t.name}` : `Pick an emoji for ${t.name}` } });
-        if (own) b.setText(own); else setIcon(b, "smile-plus");
-        b.onclick = e => { e.stopPropagation(); pick = pick === f ? null : f; render(); };
-        r.createSpan({ cls: "t", text: depth ? t.name : foldName(f) }); r.createSpan({ cls: "m", text: t.total.toLocaleString() });
-        if (kids) { const x = r.createEl("button", { cls: "fsub" + (open.has(f) ? " on" : ""), text: "›", attr: { type: "button", "aria-expanded": String(open.has(f)), "aria-description": "Subfolders" } });
-          x.onclick = e => { e.stopPropagation(); if (open.has(f)) { for (const o of [...open]) if (o === f || o.startsWith(f + "/")) open.delete(o); } else open.add(f); render(); }; }
-        else r.createSpan({ cls: "fsubsp" });
-        if (pick === f) { const pk = list.createDiv({ cls: "emopick" }); pk.setCssProps({ "--d": String(depth) }); const gr = pk.createDiv({ cls: "emogrid" });
-          for (const e_ of EG) { const g = gr.createEl("button", { cls: "emog" + (own === e_ ? " on" : ""), text: e_, attr: { type: "button" } }); g.onclick = ev => { ev.stopPropagation(); setEmo(f, e_); pick = null; render(); }; }
-          const ln = pk.createDiv({ cls: "emoln" }), inp = ln.createEl("input", { type: "text", attr: { placeholder: "Or paste any emoji", "aria-label": "Paste any emoji" } });
-          inp.oninput = () => { const e_ = first(inp.value); if (e_ && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(e_)) { setEmo(f, e_); pick = null; render(); } };
-          inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === "Escape") { pick = null; render(); } };
-          if (own) { const rm = ln.createEl("button", { cls: "pchip", text: "Remove", attr: { type: "button" } }); rm.onclick = ev => { ev.stopPropagation(); setEmo(f, null); pick = null; render(); }; }
-          win.setTimeout(() => { if (!Platform.isMobile) inp.focus(); }, 0); }
-        if (kids && open.has(f)) for (const k_ of t.kids) row(k_, depth + 1); };
-      for (const f of FOLD) row(f, 0);
-      const nA = Object.keys(EMOF).length; link.setText(nA ? `Assign emojis (${nA}) ›` : "Assign emojis ›"); };
-    FUI.emo = render;
-    link.onclick = e => { e.stopPropagation(); pick = null; st.setText(""); render(); DI.p.classList.add("emomode"); DI.p.scrollTop = 0; };
-    back.onclick = e => { e.stopPropagation(); DI.p.classList.remove("emomode"); link.scrollIntoView({ block: "nearest" }); };   /* back where you left the list (0.8.321) */
-    // Copy from a base column: each folder takes the emoji most of its notes have there (half or more), unless it's the same as its folder's above
-    imp.onclick = async e => { e.stopPropagation(); st.setText("Reading the base…"); const r = host.emojis ? await host.emojis() : { err: "this needs a newer Obsidian" }; if (dead) return;
-      if (r.err) { st.setText(`Couldn't read emojis: ${r.err}`); return; }
-      const cnt = new Map(); for (const [p_, e_] of Object.entries(r.map)) { if (!e_) continue; let q = p_; while (q.includes("/")) { q = q.slice(0, q.lastIndexOf("/")); const m = cnt.get(q) || new Map(); m.set(e_, (m.get(e_) || 0) + 1); cnt.set(q, m); } }
-      const most = m => { let b_ = null, bn = 0, t = 0; for (const [k_, v] of m) { t += v; if (v > bn) { b_ = k_; bn = v; } } return bn * 2 >= t ? b_ : null; };
-      let added = 0; const o = emos(EMOF), walk = (f, inh) => { const m = cnt.get(f), mine = m ? most(m) : null; if (mine && mine !== inh && !o[f]) { o[f] = mine; added++; } const t = FT.get(f); for (const k_ of (t ? t.kids : [])) walk(k_, o[f] || inh); };
-      for (const f of FOLD) walk(f, null);
-      if (added) saveEmo(o);
-      const bn = String(r.path || "").split("/").pop().replace(/\.base$/, "");
-      st.setText(added ? `Copied ${added} folder emoji${added === 1 ? "" : "s"} from ${bn}${r.col ? ` (${r.col})` : ""}` : `Nothing new to copy from ${bn}`); render(); };
-    render(); }
   DI.p.appendChild($("#scorebtn")); $("#scorebtn").className = "drow dlink"; $("#scorebtn").setText("How notes are scored ›");
   $("#scorebtn").addEventListener("click", () => closePops());
-  opener(DI, () => { alCb.checked = showAll; syncBac(); DI.p.classList.remove("emomode"); for (const c of DI.p.children) c.classList.toggle("dslrow", !c.classList.contains("thsec") && !!c.querySelector("input[type=range]") && !c.querySelector(".seg")); }); syncBac();   /* rows with a slider get their spacing from a class, not :has (0.9.154) */
+  opener(DI, () => { alCb.checked = showAll; syncBac(); for (const c of DI.p.children) c.classList.toggle("dslrow", !c.classList.contains("thsec") && !!c.querySelector("input[type=range]") && !c.querySelector(".seg")); }); syncBac();   /* rows with a slider get their spacing from a class, not :has (0.9.154) */
   // Find, Follow note (an icon), Saved, and the ︿ that tucks the bar away
   right.appendChild(root.querySelector("header .search"));
   // on a narrow pane Find is a magnifying glass that opens the search box
@@ -8677,7 +8631,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
       const order = [find("Show all links"), H("Link colors"), find("Starfield link colors"), find("Collection links in coral"), find("Color all links by Idea Emergence"),
         H("Heads Up Display"), find("Recents HUD"), find("Show30") || kids.find(c => c.querySelector && c.querySelector('input[type="range"][min="5"]')), find("Emojis"), find("Show time since modified"), find("Links HUD"), find("Links order"), find("Show inlink/outlink arrows"), find("Show relevance scores"), find("Show link score"), find("Colored names"), find("Show Idea Emergence orbs"), find("Show emojis on links"), find("Show unrequited links only"), find("Group property links"), find("Automatically see mini-preview"), op, tcl,
         H("Editors"), find("Edit mode"), find("Editor theme"), find("Editor mode"), find("Editor see-through"), find("Editor text size"), H("Interface"), find("Note mini-previews"), find("Show orb tab names"),
-        H("Wayfinding"), find("Contrails"), kids.find(c => c.querySelector && c.querySelector(".seg") && /Ship/.test(c.innerText || "")), find("Show the way home"), kids.find(c => c.classList.contains("bacto")), kids.find(c => c.classList.contains("bcfind")), H("Sidebar Selection and Customization"), find("Show area and projects selector"), kids.find(c => c.classList.contains("emolink")), kids.find(c => c.classList.contains("emopage")), kids.find(c => c.classList.contains("dlink") && /How notes are scored/.test(c.textContent || ""))].filter(Boolean);   /* its own mini header (0.8.317) */
+        H("Wayfinding"), find("Contrails"), kids.find(c => c.querySelector && c.querySelector(".seg") && /Ship/.test(c.innerText || "")), find("Show the way home"), kids.find(c => c.classList.contains("bacto")), kids.find(c => c.classList.contains("bcfind")), H("Sidebar Selection and Customization"), find("Show area and projects selector"), kids.find(c => c.classList.contains("dlink") && /How notes are scored/.test(c.textContent || ""))].filter(Boolean);   /* its own mini header (0.8.317) */
       const anchor = kids.find(c => c.classList.contains("thsec")) || null; for (const el of order) P.insertBefore(el, anchor);
       for (const el of order) { if (el.tagName !== "LABEL" || el.querySelector(".qh")) continue; const t = (el.innerText || el.textContent || "").trim(), k_ = Object.keys(help).find(h => t.startsWith(h)); if (k_) qHelp(el, help[k_]); }
       const sync_ = () => { tcl.hidden = !RECON && !HUDL; }; sync_(); } catch (_) { /* the menu stays as built */ } }, 0);

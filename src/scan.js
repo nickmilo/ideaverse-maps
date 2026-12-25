@@ -49,6 +49,7 @@ export const DEFAULTS = {
   upProps: ["up"], relatedProps: ["related"], collectionProps: ["collections"], rankProps: ["rank"],   // property names (any capitalization); a note may use any of a list
   mdLinks: false,         // also count markdown links to notes ([text](Note.md)); off by default
   statusTags: [],         // last tag levels (🟥, done) that fold into the tag above them when the maps group by nested tags
+  tagEmojis: false,       // a note takes the emoji in its own tags (🗃️ for #🗃️Zettel), where no emoji was written out for it
   fileDates: true,        // a note with no created date and no date in its name is dated by when its file was made
   l5Top: 0,               // the N highest-scoring notes become Level 5; 0 = scale with the vault
   l4MapLinks: 3, l3MinOut: 10, l3Density: 0.5, promoteL4: 6.5, promoteL3: 5.5, navJaccard: 0.7,

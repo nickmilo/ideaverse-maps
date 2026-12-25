@@ -3,11 +3,12 @@
    (click to swap back); a pinned sidekick note below it (a MOC, usually). Each support and the sidekick has a links drawer that slides out over its
    right side. The Mini Deck is the primary note alone with its drawer, made to pop out into its own window for meetings.
    Each Deck tab keeps its own notes in its own saved state, so a Mini and the full Deck (and the main map) never fight over settings. */
-import { ItemView, MarkdownRenderer, Menu, Notice, Platform, TFile, getAllTags, normalizePath, setIcon } from "obsidian";
+import { ItemView, MarkdownRenderer, Menu, Notice, Platform, TFile, getAllTags, normalizePath, parseFrontMatterTags, setIcon } from "obsidian";
 import { FolderPicker, NotePicker } from "./view.js";
 import { BaseQ } from "./baseq.js";
-import { LEAD_EMO, LINKHELP, LVGRAD, spotInfo, spotRender, spotSub } from "./spot.js";
-import { dateKeys, hasTag, isTag, parseDay } from "./scan.js";
+import { LINKHELP, LVGRAD, spotInfo, spotRender, spotSub } from "./spot.js";
+import { LEAD_EMO, emojiRules, noteEmoji } from "./emoji.js";
+import { dateKeys, hasTag, isTag, parseDay, statusSet } from "./scan.js";
 
 export const DECK_TYPE = "ideaverse-deck";
 
@@ -355,8 +356,9 @@ export class LinksPaneView extends DeckView {
         if (has && open) draw(d, depth + 1); } };
     draw("", 0); }
   setLOpt(k, v) { this.plugin.store.set("iv-links-" + k, v); for (const l of this.app.workspace.getLeavesOfType(LINKS_TYPE)) if (l.view instanceof LinksPaneView) l.view.render(); }
-  /* a note's emoji as the map finds it (Display → Assign emojis): its deepest folder with one, else the emoji base's column */
-  emoOf(p) { const F = this.plugin.store.get("iv-emofold") || {}; let q = p; while (q.includes("/")) { q = q.slice(0, q.lastIndexOf("/")); if (F[q]) return F[q]; }
+  /* a note's emoji as the map finds it (noteEmoji in emoji.js), but for one starting its name, which the rows show themselves */
+  emoOf(p) { const st0 = this.plugin.settings, c = this.app.metadataCache.getCache(p) || {}, tags = [...(parseFrontMatterTags(c.frontmatter) || []), ...(c.tags || []).map(t => t.tag)].map(t => t.replace(/^#/, ""));
+    const e = noteEmoji({ path: p, tags }, { rules: emojiRules(this.plugin.store.get("iv-emofold")), own: st0.tagEmojis === true, status: statusSet(st0.statusTags) }); if (e) return e;
     if (!this.emoMap && !this.emoBusy) { this.emoBusy = true; void (async () => { try { const st = this.plugin.settings; let bp = st.emojiBase || ""; if (!bp) { const f = this.app.vault.getFiles().find(x => x.extension === "base" && x.basename.toLowerCase() === "recents"); bp = f ? f.path : ""; }
       const q_ = this.plugin.baseQ || (this.plugin.baseQ = new BaseQ(this.app)); const r = bp ? await q_.column(bp, st.emojiCol || "") : null; this.emoMap = new Map(r && r.map ? Object.entries(r.map) : []); } catch (e) { this.emoMap = new Map(); } this.render(); })(); }
     return this.emoMap ? this.emoMap.get(p) || "" : ""; }

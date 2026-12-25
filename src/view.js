@@ -195,6 +195,7 @@ export async function mountInto(owner, el, opts) {
     wayHome: () => plugin.settings.wayHome || (plugin.settings.homeNotes || []).find(h => !isTag(h)) || "",
     // status tags: last tag levels (🟥, done) that nested-tag groups fold into the tag above them
     statusTags: () => plugin.settings.statusTags || [],
+    tagEmojis: () => plugin.settings.tagEmojis === true,   // a note takes the emoji in its tags
     // filter by a base's view: every base in the vault with its views, and the notes a view holds (read from the .base file; see baseq.js)
     baseList: async () => { const q = plugin.baseQ || (plugin.baseQ = new BaseQ(app)); const list = q.listBases();
       for (const b of list) { const r = await q.readBase(b.path); b.err = r ? r.err || null : "the file"; b.views = r ? r.views.map(v => ({ name: v.name, type: v.type, err: v.err, ctx: v.ctx })) : []; } return list; },
