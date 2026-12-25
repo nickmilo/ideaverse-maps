@@ -111,7 +111,7 @@ const emoAny = () => Object.keys(EMON).some(k_ => EMON[k_] === true);
 // Display → Assign emojis (0.7.57): folder → emoji, kept with your saved views; a note takes the emoji of its deepest folder that has one,
 // and only a note with none falls back to the base column (Settings → Emoji labels)
 let EMOF = (() => { const o = pref("iv-emofold", null); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; })();
-let EMOI = null;   // note index → its emoji
+let EMOI = null, EMOV = 0, EMOTRY = false;   // note index → its emoji; EMOV bumps whenever they change; EMOTRY: the base has been asked for
 /* collection links on the map (0.8.296): a picked note's collections (Concepts, Things…) draw as coral links,
    as the editors color them; Display → Collection links. They're drawn only, never counted: scores, levels and layouts don't change */
 let COLLON = pref("iv-colllinks", true) !== false;
@@ -120,10 +120,12 @@ const lvSw = lv => lv === 5 ? (COVER ? "border-radius:0;" : "border-radius:3px;"
 const CIDX = new Map(); N.forEach((d, i) => { if (d.archive) return; const k_ = String(d.title).toLowerCase(); if (!CIDX.has(k_)) CIDX.set(k_, i); });
 const collOf = (i, any) => { if (!(COLLON || any) || i < 0) return []; const r_ = []; for (const c of N[i].collections || []) { const j = CIDX.get(String(c).replace(/^\[\[|\]\]$/g, "").split("/").pop().toLowerCase()); if (j != null && j !== i && !r_.includes(j)) r_.push(j); } return r_; };
 let COLLS = { i: -2, s: new Set() }; const collSet = i => { if (COLLS.i !== i) COLLS = { i, s: new Set(collOf(i, true)) }; return COLLS.s; };
-let VISV = 0, RECCK = true;   // bumps whenever what shows changes (Recent caches by it)
-const emoBuild = () => { const has = Object.keys(EMOF).length > 0;
+let VISV = 0, RECCK = true, NARW = null;   // VISV bumps whenever what shows changes (Recent caches by it); NARW: what was open before a desktop pane went narrow, null while it's wide (see narrowSync)
+const emoBuild = () => { EMOV++; const has = Object.keys(EMOF).length > 0;
   EMOI = N.map(d => { const m0 = LEAD_EMO.exec(String(d.title || "")); if (m0) return m0[1];   /* an emoji leading the file name wins (0.9.102) */ if (has) { let q = d.path; while (q.includes("/")) { q = q.slice(0, q.lastIndexOf("/")); if (EMOF[q]) return EMOF[q]; } } return EMO ? EMO.get(d.path) : undefined; }); };
 emoBuild();
+/* the HUDs and the Starship ask for the base's emojis themselves, so they never wait for a map's own Show emojis. EMOI alone can't tell: it holds folder and file name emojis from the start */
+const emoNeed = () => { if (EMO || EMOTRY) return; EMOTRY = true; void loadEmo().then(() => { if (!dead) { draw(); recSync(); } }); };   /* recSync too: the Starship draws without it */
 const loadEmo = async () => { if (!host.emojis) return Object.keys(EMOF).length ? "" : "Emoji labels need a newer Obsidian"; if (emoBusy) return emoBusy; emoBusy = (async () => { const r = await host.emojis(); emoBusy = null;
   if (r.err) { EMO = null; emoBuild(); return Object.keys(EMOF).length ? "" : `Couldn't read emojis: ${r.err}`; } EMO = new Map(Object.entries(r.map)); emoBuild(); return ""; })(); return emoBusy; };
 // Linear Calendar with Show emojis: a note's emoji takes the place of its dot, bigger the higher its level; notes with no emoji keep their dot
@@ -1180,7 +1182,7 @@ function morph(animate, cam){
   RAF(step);
 }
 let camBusy = 0;
-function setView(v){ if (v === "posters" || v === "people") v = "builder"; if (v === "cockpit" && view !== "cockpit") RECCK = true;   /* Recents arrives open in the Starship now that it shares the HUD (0.8.292) */ win.setTimeout(() => { ckView(); if (typeof sfSwSync === "function") sfSwSync(); try { RECKEY = ""; recSync(); } catch (_) { /* not built yet */ } if (typeof syncFZ === "function") syncFZ(); if (typeof syncArBtn === "function") syncArBtn(); if (EDS) { void openMain(sel); syncOrbs(); } }, 0);
+function setView(v){ if (v === "posters" || v === "people") v = "builder"; if (v === "cockpit" && view !== "cockpit") RECCK = !NARW;   /* Recents arrives open in the Starship now that it shares the HUD (0.8.292) */ win.setTimeout(() => { ckView(); if (typeof sfSwSync === "function") sfSwSync(); try { RECKEY = ""; recSync(); } catch (_) { /* not built yet */ } if (typeof syncFZ === "function") syncFZ(); if (typeof syncArBtn === "function") syncArBtn(); if (EDS) { void openMain(sel); syncOrbs(); } }, 0);
   if (v === view) return;
   if (view === "chord") { chPin = -1; chArc = -1; tip.hidden = true; tip.classList.remove("arc"); }
   if (senseT != null && !((v === "cockpit" && view === "stars") || (v === "stars" && view === "cockpit"))) { senseStop(); unfreeze(false); senseT = null; POP.fill(0); popEnd = 0; $("#tldate").textContent = "All time"; }   /* Ship ⇄ Chart keeps the Timelapse going (0.8.348) */
@@ -2923,7 +2925,8 @@ function ckSFDraw(g, W, VH, cx, cy, F, font){ const sf = ckSF(), dpr = win.devic
       g.globalAlpha = a_ * .9; g.strokeStyle = "#ffffff"; g.lineWidth = 1; g.beginPath(); g.moveTo(p_[0] - L_, p_[1]); g.lineTo(p_[0] + L_, p_[1]); g.moveTo(p_[0], p_[1] - L_); g.lineTo(p_[0], p_[1] + L_); g.stroke();
       g.fillStyle = "#ffffff"; g.beginPath(); g.arc(p_[0], p_[1], 1.6 * a_ + .4, 0, 6.2832); g.fill(); } g.globalAlpha = 1; }
   // the overview map (0.8.94), when it's on in Starfield: the whole sky seen from above, where you are and which way you're heading
-  if (CKX.mini) { const nar = W < 700 || VH < 520, bw = nar ? 104 : 140, bh = nar ? 74 : 100, bx = W - bw - 12, by = nar ? (VH < 520 && W >= 700 ? VH - bh - 8 : 50) : VH - bh - 12;   /* a narrow pane or phone: top right, clear of the scopes (0.8.140) */   /* bottom right (0.8.131) */   /* under the Back button */ let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  if (!CKX.mini) { ovSet("ck", -1); ovSet("ckt", -1); }
+  if (CKX.mini) { const nar = W < 700 || VH < 520, bw = nar ? 104 : 140, bh = nar ? 74 : 100, bx = W - bw - 12, by = nar ? (VH < 520 && W >= 700 ? VH - bh - 8 : 50) : VH - bh - 12; ovSet("ck", by > VH / 2 ? by : -1); ovSet("ckt", by > VH / 2 ? -1 : by + bh);   /* Recents and Links stop above it in the corner */   /* a narrow pane or phone: top right, clear of the scopes (0.8.140) */   /* bottom right (0.8.131) */   /* under the Back button */ let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const B of sf.B) { x0 = Math.min(x0, B.x - B.r); x1 = Math.max(x1, B.x + B.r); y0 = Math.min(y0, B.y - B.r); y1 = Math.max(y1, B.y + B.r); }
     const s_ = Math.min((bw - 12) / Math.max(1, x1 - x0), (bh - 12) / Math.max(1, y1 - y0)), mx = x => bx + 6 + (x - x0) * s_ + ((bw - 12) - (x1 - x0) * s_) / 2, my = y => by + 6 + (y - y0) * s_ + ((bh - 12) - (y1 - y0) * s_) / 2;
     g.globalAlpha = 1; g.fillStyle = "rgba(4,5,12,.82)"; g.strokeStyle = "rgba(160,180,255,.28)"; g.beginPath(); g.roundRect(bx, by, bw, bh, 10); g.fill(); g.stroke();
@@ -3082,7 +3085,7 @@ function ckLockNote(j){ let q = CK.items.findIndex(it => it.i === j); if (q < 0 
   CK.lock = q; CK.auto = false; }
 function ckHit(x, y){ let b = -1, bz = 1e9; CK.items.forEach((it, q) => { if (it.zc <= 1 || !ckShows(it)) return; if (x >= it.sx - it.sw / 2 && x <= it.sx + it.sw / 2 && y >= it.sy - it.sh / 2 && y <= it.sy + it.sh / 2 && it.zc < bz) { b = q; bz = it.zc; } }); return b; }
 win.setTimeout(() => { if (!dead) ckView(); }, 0);
-function ckView(){ ckEl(); if (view !== "cockpit" && SFSHIP) { CKW = "sf"; SFSHIP = null; } if (view === "cockpit" && !SFSHIP && CKW === "sf") SFSHIP = { ckw: CKW, cam: null };   /* the Starship reached any other way (a reload, Back, a saved view) is Starfield's too, with its Starship | Chart switch (0.8.342) */ if (view !== "cockpit") ckEditClose(); if (view !== "cockpit" && CK.wd) ckWander(false); if (CKX.emo && !EMOI) void loadEmo(); const want = view === "cockpit"; if (want === CK.on) { if (want) ckSync(); return; } CK.on = want; CK.el.hidden = !want; CK.keys.clear();
+function ckView(){ ckEl(); if (view !== "cockpit" && SFSHIP) { CKW = "sf"; SFSHIP = null; } if (view === "cockpit" && !SFSHIP && CKW === "sf") SFSHIP = { ckw: CKW, cam: null };   /* the Starship reached any other way (a reload, Back, a saved view) is Starfield's too, with its Starship | Chart switch (0.8.342) */ if (view !== "cockpit") ckEditClose(); if (view !== "cockpit" && CK.wd) ckWander(false); if (CKX.emo) emoNeed(); const want = view === "cockpit"; if (want === CK.on) { if (want) ckSync(); return; } CK.on = want; CK.el.hidden = !want; CK.keys.clear();
   if (want) { CK.c = -2; ckSync(); CK.last = win.performance.now(); RAF(ckTick); } }
 // Wander Mode in the Cockpit (0.8.103):
 //   Links: turn toward a linked note, fly there on autopilot, linger, then the next link (a trail that backtracks at dead ends)
@@ -3302,7 +3305,7 @@ function ckDraw(){ const c_ = CK.cv, g = CK.g, r = CK.el.getBoundingClientRect()
   const merged = (() => { const all = [...new Set([...CK.inL, ...CK.outL])], upS2 = new Set(CK.upL || []), rs = CK.relS || new Map(); return all.sort((a, b) => (upS2.has(b) ? 1 : 0) - (upS2.has(a) ? 1 : 0) || (rs.get(b) || 0) - (rs.get(a) || 0) || N[b].score - N[a].score); })();
   CK.sideLists = merged ? [null, merged] : [CK.inL, CK.outL]; CK.merged = merged;
   hudTab(HUDCOL ? merged.length : 0);
-  if (!HUDCOL && isPhone()) for (const [s, list0, lab] of merged ? [[1, merged, "LINKS"]] : [[-1, CK.inL, "IN"], [1, CK.outL, "OUT"]]) { const n_ = list0.length; if (!n_) continue; const shortV = VH < 520, maxR = shortV ? Math.max(3, Math.floor((VH - 70) / 12)) : Math.max(12, Math.floor((VH - (W < 700 ? 250 : 300)) / (W < 700 ? 12 : 13)))   /* a short view (a phone on its side) keeps names 12 px apart and shows fewer (0.8.142) */   /* clear of the scopes and overview map below */, cap = n_ <= maxR ? n_ : maxR - 1, sk = s < 0 ? 0 : 1; CK.sideCap[sk] = cap; const off = Math.round(CK.sOff[sk] = Math.max(0, Math.min(n_ - cap, CK.sOff[sk] || 0))), list = list0.slice(off, off + cap), below = n_ - off - cap, rows = cap + (n_ > cap ? 1 : 0),   /* scrolls (0.8.115): wheel over the names, or click the last line */ Rx = W * .5, Ry = VH * (.62 + .9 * Math.min(1, Math.max(0, (rows - 14) / 26))), lh = shortV ? 12 : Math.min(W < 700 ? 13 : 15.5, (VH - 90) / (rows + 1));   /* a busy note's list curves less, so more names fit (0.8.139) */
+  if (!HUDCOL && hudPhone()) for (const [s, list0, lab] of merged ? [[1, merged, "LINKS"]] : [[-1, CK.inL, "IN"], [1, CK.outL, "OUT"]]) { const n_ = list0.length; if (!n_) continue; const shortV = VH < 520, maxR = shortV ? Math.max(3, Math.floor((VH - 70) / 12)) : Math.max(12, Math.floor((VH - (W < 700 ? 250 : 300)) / (W < 700 ? 12 : 13)))   /* a short view (a phone on its side) keeps names 12 px apart and shows fewer (0.8.142) */   /* clear of the scopes and overview map below */, cap = n_ <= maxR ? n_ : maxR - 1, sk = s < 0 ? 0 : 1; CK.sideCap[sk] = cap; const off = Math.round(CK.sOff[sk] = Math.max(0, Math.min(n_ - cap, CK.sOff[sk] || 0))), list = list0.slice(off, off + cap), below = n_ - off - cap, rows = cap + (n_ > cap ? 1 : 0),   /* scrolls (0.8.115): wheel over the names, or click the last line */ Rx = W * .5, Ry = VH * (.62 + .9 * Math.min(1, Math.max(0, (rows - 14) / 26))), lh = shortV ? 12 : Math.min(W < 700 ? 13 : 15.5, (VH - 90) / (rows + 1));   /* a busy note's list curves less, so more names fit (0.8.139) */
     const dim = CK.only && CK.only !== (s < 0 ? "in" : "out"); g.save(); g.font = `500 ${W < 700 ? 9.5 : 11}px ${font}`; g.textBaseline = "middle";
     const at = r => { const y = cy + (r - (rows - 1) / 2) * lh, u = (y - cy) / Ry; return [W / 2 + s * Rx * Math.sqrt(Math.max(0, 1 - u * u)) - s * 34, y, Math.asin(Math.max(-1, Math.min(1, u))) * .3]; };
     /* hover: the name under the pointer eases in toward the middle and grows, its neighbours make way, and a tether runs to its panel */
@@ -3325,7 +3328,7 @@ function ckDraw(){ const c_ = CK.cv, g = CK.g, r = CK.el.getBoundingClientRect()
           g.beginPath(); g.moveTo(x + (s < 0 ? tw * (1 + .204 * tv) : -tw * (1 + .204 * tv)), ym); g.lineTo(it.sx + (s < 0 ? -it.sw / 2 : it.sw / 2), it.sy); g.stroke(); g.restore(); } } }
     const [hx, hy] = at(-1.3); { const hw = 210; CK.side.push([s < 0 ? hx : hx - hw, hy - 9, hw, 18, -20]); } g.globalAlpha = dim ? .25 : .55; g.font = `600 9.5px ${font}`; g.fillStyle = "#7dffb0"; g.textAlign = s < 0 ? "left" : "right"; g.fillText((n_ > cap ? `${lab} · ${off + 1}–${off + cap} of ${n_}` : `${lab} · ${n_}`) + "  ›", hx + (s < 0 ? 4 : -4), hy); CK.sideCol[sk] = n_ > cap ? [Math.min(hx, at(rows - 1)[0]) - 200 * (s > 0 ? 1 : 0), hy - 10, 240, at(rows - 1)[1] - hy + 20] : null; g.restore(); }
   /* on a computer the list lives in the Links panel (0.8.289): star names keep clear of it, and a hovered row gets the tether to its panel, as the canvas list did */
-  if (!isPhone()) { if (LKEL && !LKEL.hidden) { const q = LKEL.getBoundingClientRect(); CK.side.push([q.left - r.left, q.top - r.top, q.width, q.height, -2]); }
+  if (!hudPhone()) { if (LKEL && !LKEL.hidden) { const q = LKEL.getBoundingClientRect(); CK.side.push([q.left - r.left, q.top - r.top, q.width, q.height, -2]); }
     if (CK.hovS >= 0 && CK.hovEl && CK.hovEl.isConnected) { const q = CK.hovEl.getBoundingClientRect(), x0 = q.left - r.left, y0 = q.top - r.top + q.height / 2; CK.side.unshift([x0, y0 - q.height / 2, q.width, q.height, CK.hovS]);
       const it = CK.items.find(o => o.i === CK.hovS); if (it && it.zc > 8 && it.sw > 0) { g.save(); g.globalAlpha = .55; g.strokeStyle = ckCol(N[CK.hovS].level); g.lineWidth = 1; g.setLineDash([3, 4]); g.lineDashOffset = -win.performance.now() / 40;
         g.beginPath(); g.moveTo(x0, y0); g.lineTo(it.sx + it.sw / 2, it.sy); g.stroke(); g.restore(); } }
@@ -4627,7 +4630,7 @@ let CMDK = false, CMDPT = null;
 const cmdPvSync = () => { if (view === "cockpit") { shipPvSync(); return; } if (typeof RECHV !== "undefined" && RECHV >= 0) { recPv(); return; } if (HUDHOV >= 0) { if (!CMDK && !HUDPV) hudPv(-1); draw(); return; } if (!CMDK || hover < 0 || !vis[hover] || isPhone()) { if (!(HUDHOV >= 0 && HUDPV)) hudPv(-1); return; }
   const x = sx(X[hover]), y = sy(Y[hover]), pw = 230; hudPv(hover, x + 18 + pw + 14 <= W - 8 ? x + 18 + pw + 14 : x - 18, y, true); try { tip.hidden = true; } catch (_) { /* no tip yet */ } };   /* the preview takes the hover label's place */
 /* the Starship: ⌘ pressed or let go while a Links row is under the pointer shows or hides its spot preview at once, not only on the next hover (0.9.136); window capture, since flight keys may stop the key before the document */
-const shipPvSync = () => { if (typeof CK === "undefined" || !CK) return; if (CMDK && CK.hovEl && CK.hovEl.isConnected && CK.hovS >= 0) { if (!SHIPPV || RECHV !== CK.hovS) { SHIPPV = true; RECHV = CK.hovS; RECHVEL = CK.hovEl; recPv(); } } else if (SHIPPV && !CMDK) { SHIPPV = false; RECHV = -1; RECHVEL = null; hudPv(-1); } };
+const shipPvSync = () => { if (typeof CK === "undefined" || !CK) return; if (CMDK && CK.hovEl && CK.hovEl.isConnected && CK.hovS >= 0) { if (!SHIPPV || RECHV !== CK.hovS) { SHIPPV = true; RECHV = CK.hovS; RECHVEL = CK.hovEl; recPv(); } } else if (SHIPPV && !CMDK && !HUDPV) { SHIPPV = false; RECHV = -1; RECHVEL = null; hudPv(-1); } };
 on(win, "keydown", e => { if ((e.key === "Meta" || e.key === "Control") && view === "cockpit" && host.isActive()) { CMDK = true; shipPvSync(); } }, { capture: true });
 on(win, "keyup", e => { if ((e.key === "Meta" || e.key === "Control") && view === "cockpit") { CMDK = false; shipPvSync(); } }, { capture: true });
 on(doc, "keydown", e => { if ((e.key === "Meta" || e.key === "Control") && !CMDK && host.isActive()) { CMDK = true; cmdPvSync(); } });
@@ -5545,20 +5548,54 @@ let HUDCOL = pref("iv-hudcol", false) === true, HUDPV = pref("iv-hudpv", false) 
 // the list tucks away to a tab on the right edge (0.8.145): a click on its header tucks it, the tab brings it back; the Cockpit's list too
 function hudTab(nLinks){ if (!HUDTAB) { HUDTAB = $("#main").createEl("button", { cls: "dtab hudtab", attr: { type: "button", "aria-label": "Show the links", title: "Show the links" } }); HUDTAB.hidden = true;
     HUDTAB.addEventListener("pointerdown", e => e.stopPropagation()); HUDTAB.onclick = e => { e.stopPropagation(); hudCol(false); }; }
-  const on_ = HUDCOL && nLinks > 0; HUDTAB.hidden = !on_; if (on_) { const c = cv.getBoundingClientRect(), mr = $("#main").getBoundingClientRect(); HUDTAB.setCssProps({ "--hr": Math.max(0, Math.round(mr.right - c.right + (view === "cockpit" ? 0 : sideW()))) + "px" }); }   /* at the map's right edge, beside the note panel */ if (on_) { const t_ = `‹  Links · ${nLinks}`; if (HUDTAB.textContent !== t_) HUDTAB.setText(t_); } }
-function hudCol(c){ HUDCOL = c; save("iv-hudcol", c); draw(); try { RECKEY = ""; recSync(); } catch (_) { /* not built yet */ } }
+  if (RECTAB && narrowSync()) win.requestAnimationFrame(() => { try { recSync(); } catch { /* not built yet */ } });
+  const on_ = HUDCOL && nLinks > 0; HUDTAB.hidden = !on_; if (on_) { const c = cv.getBoundingClientRect(), mr = $("#main").getBoundingClientRect(); HUDTAB.setCssProps({ "--hr": Math.max(0, Math.round(mr.right - c.right + (view === "cockpit" ? 0 : sideW()))) + "px" }); }   /* at the map's right edge, beside the note panel */ if (on_) { const t_ = `Links · ${nLinks}`; if (HUDTAB.textContent !== t_) HUDTAB.setText(t_);
+    HUDTAB.setCssProps({ "--zmh": root.querySelector(".zoom").offsetHeight + "px", "--hth": HUDTAB.offsetHeight + "px" }); } stackTabs(); }   /* its height and the zoom buttons', so it stays above them */
+/* the right edge's tucked tabs in one stack: Links level with the top line of its own popup (LKTOP, from recSync), Recents 6px over it, the support
+   note's tab 6px under it. Each keeps its slot whether its panel is open or tucked. They stay above the zoom buttons and clear of the Starship's overview
+   map, in either corner; in a short pane the stack moves up, and when even that isn't enough the names are cut short (at least 40px each) */
+let STK = "", LKTOP = 260;
+const STKH = { r: 83, h: 100, e: 100 };
+function stackTabs(){ const M = $("#main"), et = root.querySelector(".edtab-right"), zm = root.querySelector(".zoom"); if (!M || !RECTAB || !HUDTAB) return;
+  const vis_ = el => !!el && !el.hidden, Hm = M.clientHeight + (($("#trail") || {}).offsetHeight || 0), ck = view === "cockpit", oy = ck ? cv.getBoundingClientRect().top - M.getBoundingClientRect().top : 0;
+  const top = ck && OVT.ckt >= 0 ? Math.max(44, Math.round(oy + OVT.ckt) + 8) : 44;
+  const lim = Math.min(zm && zm.offsetHeight ? zm.offsetTop - 8 : M.clientHeight - 8, ck && OVT.ck >= 0 ? Math.round(oy + OVT.ck) - 8 : Infinity);
+  const nat = el => el.scrollHeight + el.offsetHeight - el.clientHeight;   /* its whole height, even while cut short: the text and the borders */
+  for (const [k_, el] of [["r", RECTAB], ["h", HUDTAB], ["e", et]]) if (vis_(el) && el.offsetHeight) STKH[k_] = nat(el);
+  const useR = vis_(RECTAB) || vis_(RECEL), useH = vis_(HUDTAB) || vis_(LKEL), useE = vis_(et), gaps = 6 * (useR + useH + useE - 1);
+  /* the tallest a tab may be: 22% of the map, for the support note's long name (Recents and Links are short, and Links' count comes last, so they show whole),
+     or less when they don't all fit, so the long ones give way first */
+  let cap = Math.max(Math.floor(.22 * Hm), useR ? STKH.r : 0, useH ? STKH.h : 0); const sum = c => (useR && Math.min(STKH.r, c)) + (useH && Math.min(STKH.h, c)) + (useE && Math.min(STKH.e, c));
+  while (cap > 40 && sum(cap) > lim - top - gaps) cap--;
+  const rH = Math.min(STKH.r, cap), hH = Math.min(STKH.h, cap), eH = Math.min(STKH.e, cap);
+  const hWant = Math.min(LKTOP + 8, lim - hH - (useE ? 6 + eH : 0));   /* the popup's outline starts 8px into its box */
+  const rT = Math.max(top, hWant - 6 - rH), hT = Math.max(top, hWant, useR ? rT + rH + 6 : 0), eT = hT + (useH ? hH + 6 : 0);
+  /* only a tab that must be cut gets a max-height: the heights are whole pixels, and one rounded down turned "Links · 12" into "Links · 1…" */
+  const mx = h => h > cap ? cap + "px" : "none", rM = mx(STKH.r), hM = mx(STKH.h), eM = mx(STKH.e);
+  const key = [rT, hT, eT, rM, hM, eM].join(); if (key === STK && (!et || et.classList.contains("stk"))) return; STK = key;
+  for (const [el, t_, m_] of [[RECTAB, rT, rM], [HUDTAB, hT, hM], [et, eT, eM]]) if (el) { el.classList.add("stk"); el.setCssProps({ "--stt": t_ + "px", "--stm": m_ }); } }
+function hudCol(c){ HUDCOL = c; if (!NARW) save("iv-hudcol", c); draw(); try { RECKEY = ""; recSync(); } catch (_) { /* not built yet */ } }
 let SHIPPV = false;   /* the Starship reads ⌘ from the hover itself: its flight keys keep the key from the map (0.9.119) */
-function hudPv(j, x, y, force){ if (j < 0 && typeof RECHV !== "undefined" && RECHV >= 0 && (CMDK || HUDPV || SHIPPV)) return;   /* a Recents row is showing its preview: the map's redraws leave it be */
-  if (!(HUDPV || force) || j < 0 || !host.preview) { if (HUDPVE) HUDPVE.hidden = true; return; } const p = N[j].path;
+const pvAuto = () => RECHVEL && RECHVEL.closest(".ivm-lkhud") ? HUDPV : RECPVH;   /* does the row under the pointer show its preview without ⌘? Its own HUD's switch says */
+function hudPv(j, x, y, force){ if (j < 0 && typeof RECHV !== "undefined" && RECHV >= 0 && (CMDK || pvAuto() || SHIPPV)) return;   /* a Recents row is showing its preview: the map's redraws leave it be */
+  if (!force || j < 0 || !host.preview) { if (HUDPVE) HUDPVE.hidden = true; return; } const p = N[j].path;
   /* a Links row shows the spot preview (0.9.114, from the Links pane): where that note links to the picked one, rendered, the link marked */
   const ctxI = view === "cockpit" && CK.c >= 0 ? CK.c : hsel(), ctx = typeof RECHVEL !== "undefined" && RECHVEL && RECHVEL.closest && RECHVEL.closest(".ivm-lkhud") && ctxI >= 0 && N[ctxI] ? N[ctxI].path : null, key = p + "\u0000" + (ctx || "");
   if (!HUDPVE || HUDPVP !== key) { if (HUDPVE) HUDPVE.remove(); const e = $("#main").createDiv({ cls: "ivm-card ivm-pv hudpv" + (ctx ? " hudspot" : "") }); e.createDiv({ cls: "pvt", text: N[j].title }); const sub_ = ctx ? e.createDiv({ cls: "ivd-pvsub" }) : null; const b_ = e.createDiv({ cls: "pvb markdown-rendered" }); if (ctx && host.spot) void host.spot(p, ctx, sub_, b_); else void host.preview(p, b_); try { edLook(e); } catch (_) { /* theme only */ } HUDPVE = e; HUDPVP = key; }
   const c = cv.getBoundingClientRect(), pr = $("#main").getBoundingClientRect(), pw = ctx ? 300 : 230, ph = ctx ? 220 : 140; HUDPVE.hidden = false;
   HUDPVE.setCssProps({ "--pvx": Math.round(c.left - pr.left + Math.max(8, x - pw - 14)) + "px", "--pvy": Math.round(c.top - pr.top + Math.max(8, Math.min(H - ph - 8, y - ph / 2))) + "px", "--pvw": pw + "px", "--pvh": ph + "px" }); }
-/* from the Links pane (0.9.115): the order of the Links rows, and four Show switches; each in Display → Heads Up Display */
+/* from the Links pane (0.9.115): the order of the Links rows, and the Show switches; each in Display → Heads Up Display */
 let HUDSORT = (v => ["rel", "lvl", "remg"].includes(v) ? v : "remg")(pref("iv-hudsort", "remg")),   /* Relative Emergence by default, as in the Links pane (0.9.119) */
-    HUDORB = pref("iv-hudorb", false) === true, HUDEMO = pref("iv-hudemo", false) === true, HUDLSC = pref("iv-hudlsc", false) === true, HUDUNQ = pref("iv-hudunq", false) === true, HUDARR = pref("iv-hudarr", true) !== false, HUDEMOL = false;
-let HUDL = pref("iv-hudl", false) === true, HUDR = pref("iv-hudr", true) !== false, HUDHOV = -1, HUDC = { i: -2, list: [], rel: null };
+    HUDUNQ = pref("iv-hudunq", false) === true, HUDARR = pref("iv-hudarr", true) !== false;
+/* the same choices for Recents and Links, each with its own setting: what comes before a name, and whether hovering a row shows its preview.
+   HUDSCORE: the one number at the end of a Links row. Until you pick, each follows the older switches it replaces */
+const HUDICONS = [["none", "None"], ["dot", "Dots"], ["orb", "Orbs"], ["emoji", "Emojis"]], HUDSCORES = [["none", "None"], ["rel", "Relevance"], ["link", "Link score"]];
+const oneOf = (L, v, d) => L.some(x => x[0] === v) ? v : d;
+let RECICON = oneOf(HUDICONS, pref("iv-recicon", ""), pref("iv-recemo", true) !== false ? "emoji" : "dot"),
+    HUDICON = oneOf(HUDICONS, pref("iv-hudicon", ""), pref("iv-hudemo", false) === true ? "emoji" : pref("iv-hudorb", false) === true ? "orb" : "dot"),
+    HUDSCORE = oneOf(HUDSCORES, pref("iv-hudscore", ""), pref("iv-hudlsc", false) === true ? "link" : pref("iv-hudr", true) !== false ? "rel" : "none"),
+    RECPVH = pref("iv-recpv", HUDPV) === true;
+let HUDL = pref("iv-hudl", false) === true, HUDHOV = -1, HUDC = { i: -2, list: [], rel: null };
 function hudData(i){ if (HUDC.i === i && HUDC.rj === RADJ && HUDC.vv === VISV) return HUDC;   /* cached until the relevance graph or what shows changes; it used to recompute (and rebuild the HUD) on every redraw while RADJ was empty (0.8.290) */ const L = stripLists(i), inS = new Set(L.in), outS = new Set(L.out), upS = new Set(L.up); let rel = null; try { rel = relFrom(i); } catch (_) { rel = null; }
   const all = [...new Set([...L.in, ...L.out])].filter(j => j !== i && N[j] && vis[j]), rv = j => rel ? rel[j] : N[j].score / 1e3; let mx = 0; for (const j of all) mx = Math.max(mx, rv(j));
   all.sort((a, b) => (upS.has(b) ? 1 : 0) - (upS.has(a) ? 1 : 0) || rv(b) - rv(a) || N[b].score - N[a].score);
@@ -5566,7 +5603,7 @@ function hudData(i){ if (HUDC.i === i && HUDC.rj === RADJ && HUDC.vv === VISV) r
 /* Links lives in the Recents panel now (0.8.284): one background, one curve, two sections; each tucks to its own
    edge tab. The map only draws the dashed line from a hovered row to its note, and keeps HUDBOX (the panel, in map pixels) for maps that leave it room */
 /* a search in the Links HUD (0.9.51): a faint magnifier after the count opens a field that narrows the rows as you type */
-let LKQ = "", LKQOPEN = false, RECLKQF = false;   /* RECLKQF: the field had the focus when the HUD redrew, so it keeps it */
+let LKI = -1, LKQ = "", LKQOPEN = false, RECLKQF = false;   /* RECLKQF: the field had the focus when the HUD redrew, so it keeps it */
 let LKHV = null, HUDTC = pref("iv-hudtc", true) !== false, HUDGRP = true,   /* always grouped now; the switch is gone (0.8.316) */ LKFOLD = (() => { const o = pref("iv-lkfold", null); return o && typeof o === "object" ? o : {}; })();   /* HUDGRP: property links grouped under their property (0.8.297); LKFOLD: which groups are folded */
 /* which property each of note i's property-only links sits in (0.8.297): written links (text, up, related, either way) stay ungrouped; the rest go under "→ KEY" (this note's
    property) or "← KEY" (the other note's property pointing here). Cached per note */
@@ -5592,12 +5629,12 @@ function hudFollow(i){ const pI = EDS && EDS.left && EDS.left.path ? PIDX.get(ED
    the graph regroups round it, and the primary note stays where it is */
 function focusQuiet(i, force){ if (i < 0 || focus < 0 || (focus === i && !force) || !N[i] || !visNoFocus(i)) return; focus = i; computeFocus(); const prev = sel; sel = i;
   relayout(true, false, (xs, ys) => (FZC && fzOn() ? closeTarget(xs, ys, i) : visTarget(xs, ys))); sel = prev; renderFocusBar(); syncFZ(); syncOrbs(); }
-const lkOn = () => { try { if (isPhone()) return false; if (view === "cockpit") return CK.c >= 0 && (CK.merged || []).length > 0;   /* the Starship's own list, always (0.8.289) */
+const lkOn = () => { try { if (hudPhone()) return false; if (view === "cockpit") return CK.c >= 0 && (CK.merged || []).length > 0;   /* the Starship's own list, always (0.8.289) */
   const h_ = hsel(); return HUDL && h_ >= 0 && (h_ !== sel || !!vis[sel]) && hudData(h_).list.length > 0; } catch (_) { return false; } };
 /* what the Links panel lists: the picked note's links on a map, or in the Starship the note you're at (0.8.289) */
 const lkData = () => { if (view !== "cockpit") return hudData(hsel()); const lockI = (CK.items[CK.lock] || {}).i;
   return { ck: true, i: CK.c, v: (CK.merged || []).length + "/" + lockI + "/" + (CK.only || ""), list: CK.merged || [], inS: new Set(CK.inL), outS: new Set(CK.outL), upS: new Set(CK.upL || []), sc: CK.relS || new Map(), lock: lockI }; };
-function drawHudLinks(){ HUDBOX = null; if (view === "cockpit") { hudPv(-1); return; } const h_ = hsel(); if (!HUDL || h_ < 0 || (h_ === sel && !vis[sel]) || isPhone()) { hudTab(0); hudPv(-1); return; } const D_ = hudData(h_), n_ = D_.list.length; hudTab(n_); if (!n_ || HUDCOL) { hudPv(-1); return; }
+function drawHudLinks(){ HUDBOX = null; if (view === "cockpit") { hudPv(-1); return; } const h_ = hsel(); if (!HUDL || h_ < 0 || (h_ === sel && !vis[sel]) || hudPhone()) { hudTab(0); hudPv(-1); return; } const D_ = hudData(h_), n_ = D_.list.length; hudTab(n_); if (!n_ || HUDCOL) { hudPv(-1); return; }
   const c = cv.getBoundingClientRect(); if (LKEL && !LKEL.hidden) { const r = LKEL.getBoundingClientRect(); HUDBOX = [r.left - c.left, r.top - c.top, r.width, r.height]; }
   if (HUDHOV >= 0 && LKHV && LKHV.isConnected && vis[HUDHOV]) { const q = LKHV.getBoundingClientRect(); ctx.save(); ctx.globalAlpha = .6; ctx.strokeStyle = css.accent || css.ink || "#ddd"; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(q.left - c.left + 2, q.top + q.height / 2 - c.top); ctx.lineTo(sx(X[HUDHOV]), sy(Y[HUDHOV])); ctx.stroke(); ctx.restore(); } }
@@ -5607,16 +5644,23 @@ function drawHudLinks(){ HUDBOX = null; if (view === "cockpit") { hudPv(-1); ret
 /* ---------- Recents (0.8.237): the notes changed most lately,
    newest first, behind a tab on the map's right edge, above the Links tab. It opens a small panel (a hairline border, its own scroll): each row its emoji
    (a mini switch, on by default), its name and its age. Click a row to open it as the primary note (⌘ a new orb, Shift links it in); the panel stays open. */
-let TABCLR = pref("iv-tabclr", true) !== false;   /* the tucked HUD tabs follow the HUD's opacity (0.8.304; a Display switch since 0.8.309) */
+let TABCLR = pref("iv-tabclr", true) !== false; let RECFOOT = 0;   /* how far up from the map's bottom Recents and Links must end: clear of the overview map */   /* the tucked HUD tabs follow the HUD's opacity (0.8.304; a Display switch since 0.8.309) */
 let RECN = Math.max(5, Math.min(50, +pref("iv-recn", 30) || 30)), RECHV = -1, RECHVEL = null;   /* how many Recents show (Display, 5–50, 0.8.244); the row under the pointer, for ⌘ previews */
-let RECW = +pref("iv-recw", 0) || 0, RECLAY = null, RECLT = 0;   /* RECLAY: lays the rows on the curve and draws the shape; re-run live while the edge is dragged (0.8.260) */   /* Recents width, dragged at its left edge (0.8.257); 0 = as wide as its names */
-const RECEFRONT = true, RECLEFT = true; let RECAGE = pref("iv-recage", true) !== false, RECOP = (() => { const v = +pref("iv-recop", 0); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;   /* new users start at 0% (0.8.329) */ })();   /* down to 0% (0.8.283) */   /* RECOP: Recents' background opacity, % (Display, 0.8.269) */   /* RECAGE: show how long ago each was changed (Display, 0.8.266) */   /* emoji first, titles left-aligned: the way Recents reads now (0.8.263); the switches are gone */   /* RECLEFT: titles left-aligned, so the emojis line up (still on the curve) (0.8.255) */   /* Recents: the emoji before the name and the age at the end (0.8.246) */
-let RECON = pref("iv-recent", true) !== false, RECOPEN = pref("iv-recopen", false) === true, RECEMO = pref("iv-recemo", true) !== false, RECV = 0, RECC = { v: "", list: [] }, RECEL = null, LKEL = null, RECPH = 0, RECPOS = "", RECROWS = Math.max(5, Math.min(20, +pref("iv-recrows", 10) || 10)),   /* how many Recents show above Links: 10 to start, 5 to 20 (0.8.290) */ RECTAB = null, RECKEY = "";
+/* the panels' shape (Display → HUD shape): straight, upright cards like the other popups; or curved, both riding one arc down the right edge, as Nick made them */
+let HUDARC = pref("iv-hudarc", false) === true;
+let RECW = +pref("iv-recw", 0) || 0, RECLAY = null, RECLT = 0;   /* RECLAY: lays the rows on the curve and draws the shape; re-run live while the edge is dragged (0.8.260) */   /* Recents width, dragged at its left edge (0.8.257); 0 = 300px */
+const RECLEFT = true; let RECAGE = pref("iv-recage", true) !== false, RECOP = (() => { const v = +pref("iv-recop", 0); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;   /* new users start at 0% (0.8.329) */ })();   /* down to 0% (0.8.283) */   /* RECOP: Recents' background opacity, % (Display, 0.8.269) */   /* RECAGE: show how long ago each was changed (Display, 0.8.266) */   /* emoji first, titles left-aligned: the way Recents reads now (0.8.263); the switches are gone */   /* RECLEFT: titles left-aligned, so the emojis line up (still on the curve) (0.8.255) */   /* Recents: the emoji before the name and the age at the end (0.8.246) */
+let RECON = pref("iv-recent", true) !== false, RECOPEN = pref("iv-recopen", false) === true, RECV = 0, RECC = { v: "", list: [] }, RECEL = null, LKEL = null, RECPH = 0, RECPOS = "", RECROWS = Math.max(5, Math.min(20, +pref("iv-recrows", 10) || 10)),   /* how many Recents show above Links: 10 to start, 5 to 20 (0.8.290) */ RECTAB = null, RECKEY = "";
 const ago = ms => { const s_ = Math.max(0, (Date.now() - ms) / 1000); return s_ < 60 ? "now" : s_ < 3600 ? Math.floor(s_ / 60) + "m" : s_ < 86400 ? Math.floor(s_ / 3600) + "h" : s_ < 86400 * 30 ? Math.floor(s_ / 86400) + "d" : s_ < 86400 * 365 ? Math.floor(s_ / 86400 / 30) + "mo" : Math.floor(s_ / 86400 / 365) + "y"; };
 function recList(){ const key = RECV + ":" + VISV + ":" + RECN; if (RECC.v === key) return RECC.list; const L = []; for (let i = 0; i < n; i++) if (vis[i] && N[i].mt > 0 && !ARCH[i]) L.push(i);
   L.sort((a, b) => N[b].mt - N[a].mt); RECC = { v: key, list: L.slice(0, RECN) }; return RECC.list; }
-const recEmoji = i => { if (!RECEMO || !EMOI || !EMOI[i]) return ""; return EMOI[i]; };   /* a leading emoji in the name is the emoji now, shown once (0.9.102) */
-const recName = (i, em) => { const m_ = em ? LEAD_EMO.exec(N[i].title) : null; return m_ ? N[i].title.slice(m_[0].length) : N[i].title; };
+/* what comes before a name, in Recents and Links alike: the note's emoji (from its file name, folder or base; the file name's own with a small dot), its level's orb, or a dot in the color of
+   "Color notes by" gives it. A note with no emoji keeps its dot, as on the maps. Returns the name, without the emoji already shown before it */
+function hudIcon(r, j, kind){ const em = kind === "emoji" && EMOI ? EMOI[j] : "", own = em ? LEAD_EMO.exec(N[j].title) : null;
+  if (em) r.createSpan({ cls: "rce" + (own ? " rceown" : ""), text: em });
+  else if (kind === "orb") { const L_ = N[j].level || 1, g2 = LVGRAD[L_], c1 = L_ === 2 ? css.l2 : css.l1; r.createSpan({ cls: "lkorb lv" + L_ }).setCssProps({ "--o0": g2 ? g2[0] : c1, "--o1": g2 ? g2[1] : c1 }); }
+  else if (kind !== "none") r.createSpan({ cls: "rcd" }).setCssProps({ "--dc": aceHue(N[j]) });
+  return own ? N[j].title.slice(own[0].length) : N[j].title; }
 /* Recents and Links rows drag like files from Obsidian's list (0.9.73): onto the Holodeck's tabs, the primary or the support note */
 function hudDrag(r, j){ if (!host.dragNote || !N[j]) return; r.draggable = true; r.addEventListener("dragstart", e => { e.stopPropagation(); if (!host.dragNote(e, N[j].path)) e.preventDefault(); RECHV = -1; RECHVEL = null; try { recPv(); } catch (_) { /* no preview */ } }); }
 function recBuild(){ if (RECEL) return; const st = e => e.stopPropagation();
@@ -5638,33 +5682,48 @@ function recVGrip(){ const gr = RECEL.createDiv({ cls: "rcvgrip" }); let d_ = nu
   gr.addEventListener("dblclick", e => { e.stopPropagation(); RECROWS = 10; save("iv-recrows", 10); RECEL.setCssProps({ "--rcrows": "10" }); if (RECLAY) RECLAY(); }); }
 /* the left-edge grip: drag to widen or narrow Recents (0.8.257); double-click for its own width again */
 function recGrip(P){ const gr = P.createDiv({ cls: "rcgrip" }); let d_ = null;
-  gr.addEventListener("pointerdown", e => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); gr.setPointerCapture(e.pointerId); d_ = { x: e.clientX, w: P.getBoundingClientRect().width }; P.classList.add("resizing"); });
+  gr.addEventListener("pointerdown", e => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); gr.setPointerCapture(e.pointerId); d_ = { x: e.clientX, w: P.offsetWidth }; P.classList.add("resizing"); });
   gr.addEventListener("pointermove", e => { if (!d_) return; RECW = Math.round(Math.max(180, Math.min(640, d_.w + (d_.x - e.clientX)))); for (const Q of [RECEL, LKEL]) { Q.setCssProps({ "--rcw": RECW + "px" }); Q.classList.add("sized"); Q.classList.toggle("narrow", RECW < 250); } if (!RECLT) RECLT = win.requestAnimationFrame(() => { RECLT = 0; if (RECLAY) RECLAY(); }); });   /* the shape and the rows follow the edge as you drag, not after */
   const up = () => { if (!d_) return; d_ = null; P.classList.remove("resizing"); save("iv-recw", RECW); RECKEY = ""; recSync(); };
   gr.addEventListener("pointerup", up); gr.addEventListener("pointercancel", up);
   gr.addEventListener("dblclick", e => { e.stopPropagation(); RECW = 0; save("iv-recw", 0); for (const Q of [RECEL, LKEL]) Q.classList.remove("sized"); RECKEY = ""; recSync(); }); }
-function recPv(){ if (RECHV < 0 || !RECHVEL || !(CMDK || HUDPV || SHIPPV)) { if (!(HUDHOV >= 0) && !(CMDK && hover >= 0)) hudPv(-1); return; } const c = cv.getBoundingClientRect(), r = RECHVEL.getBoundingClientRect(), pe = (RECHVEL.closest(".ivm-recents") || RECEL).getBoundingClientRect();
+function recPv(){ if (RECHV < 0 || !RECHVEL || !(CMDK || pvAuto() || SHIPPV)) { if (!(HUDHOV >= 0) && !(CMDK && hover >= 0)) hudPv(-1); return; } const c = cv.getBoundingClientRect(), r = RECHVEL.getBoundingClientRect(), pe = (RECHVEL.closest(".ivm-recents") || RECEL).getBoundingClientRect();
   hudPv(RECHV, pe.left - c.left - 6, r.top + r.height / 2 - c.top, true); }
 /* in the Starship it's its own: always starts tucked away, and opening it there doesn't change the map's (0.8.273) */
-const recIsOpen = () => view === "cockpit" ? RECCK : RECOPEN, recSetOpen = v => { if (view === "cockpit") RECCK = v; else { RECOPEN = v; save("iv-recopen", v); } };
-function recSync(){ { const ae_ = doc.activeElement; RECLKQF = !!(ae_ && ae_.classList && ae_.classList.contains("lkq")); } recBuild(); const on = RECON && !isPhone() && (view === "cockpit" || edOn()); let R_ = 0; try { const c = cv.getBoundingClientRect(), mr = $("#main").getBoundingClientRect(); R_ = Math.max(0, Math.round(mr.right - c.right + sideW())); } catch (_) { /* not laid out yet */ }
+const recIsOpen = () => view === "cockpit" ? RECCK : RECOPEN, recSetOpen = v => { if (view === "cockpit") RECCK = v; else { RECOPEN = v; if (!NARW) save("iv-recopen", v); } };
+/* Starfield's overview map in the bottom-right corner (the Chart's and the Ship's): its top edge in the canvas, px, or -1 while it isn't showing.
+   Recents and Links end above it, so a long list never runs over it */
+const OVT = { sf: -1, ck: -1, ckt: -1 };   /* ckt: the bottom edge of the Ship's when a narrow pane has it in the top-right corner */
+function ovSet(k, y){ y = y < 0 ? -1 : Math.round(y); if (OVT[k] === y) return; OVT[k] = y; win.requestAnimationFrame(() => { try { recSync(); } catch { /* not built yet */ } }); }
+/* narrow desktop panes: Recents and Links stay there as tabs, tucked until you click one, instead of going away as they do on a phone
+   (isPhone() is only the pane's width). Going narrow sets aside what was open and tucks both; going wide again brings it back. Nothing done in a narrow pane is saved */
+const deskNarrow = () => isPhone() && !doc.body.classList.contains("is-mobile"), hudPhone = () => isPhone() && !deskNarrow();
+function narrowSync(){ const nw = deskNarrow(); if (nw === !!NARW) return false;
+  if (nw) { NARW = { ro: RECOPEN, rc: RECCK, hc: HUDCOL }; RECOPEN = false; RECCK = false; HUDCOL = true; } else { RECOPEN = NARW.ro; RECCK = NARW.rc; HUDCOL = NARW.hc; NARW = null; }
+  RECKEY = ""; return true; }
+function recSync(){ { const ae_ = doc.activeElement; RECLKQF = !!(ae_ && ae_.classList && ae_.classList.contains("lkq")); } recBuild(); narrowSync(); const on = RECON && !hudPhone() && (view === "cockpit" || !host.embed);   /* on every map, Edit mode on or off, as Links is; a map inside a note stays without it */ let R_ = 0; try { const c = cv.getBoundingClientRect(), mr = $("#main").getBoundingClientRect(); R_ = Math.max(0, Math.round(mr.right - c.right + sideW())); } catch (_) { /* not laid out yet */ }
   /* two panels on one arc (0.8.287): Recents, and Links below it in its own slot; either tucks to its own tab and the other stays where it is */
   const recShow = on && recIsOpen(), lkShow = lkOn() && !HUDCOL, both = recShow && lkShow;
-  RECTAB.hidden = !on || recIsOpen(); slide(RECEL, !recShow, "right"); slide(LKEL, !lkShow, "right");
+  RECTAB.hidden = !on || recIsOpen(); slide(RECEL, !recShow, "right"); slide(LKEL, !lkShow, "right"); root.querySelector(".zoom").classList.toggle("overhud", (recShow || lkShow) && !R_ && view !== "cockpit");
   for (const P of [RECTAB, RECEL, LKEL]) P.setCssProps({ "--hr": R_ + "px" }); root.setCssProps({ "--rcop": RECOP + "%" }); root.classList.toggle("tabclr", TABCLR);   /* the HUD tabs share the panels' opacity (0.8.304), when See-through tabs is on */
-  /* where they sit: Recents alone near the top; with Links, a little lower, out of the corner. Links always in the same slot, just under where Recents
+  /* where they sit: Recents a little below the top, in the same place and at the same width with Links or without it, so opening or tucking Links never moves it. Links always in the same slot, just under where Recents
      ends when it's showing 7 notes, so it never moves when Recents tucks away (0.8.286/0.8.287) */
-  const Hm = $("#main").clientHeight || 800, rTop = both ? Math.max(44, Math.round(Hm * .075)) : 50, lTop = Math.max(44, Math.round(Hm * .075)) + (RECPH || 190) + 4;
-  RECEL.classList.toggle("paired", both); RECEL.setCssProps({ "--rct": rTop + "px" }); LKEL.setCssProps({ "--lkt": lTop + "px" });
-  if (on && !recIsOpen()) { const t_ = `‹  Recents`; if (RECTAB.textContent !== t_) RECTAB.setText(t_); }
+  const Hm = ($("#main").clientHeight || 800) + $("#trail").offsetHeight,   /* with the trail, so they stay put as it shows or tucks */ rTop = Math.max(44, Math.round(Hm * .075), view === "cockpit" && OVT.ckt >= 0 ? Math.round(cv.getBoundingClientRect().top - $("#main").getBoundingClientRect().top + OVT.ckt) + 8 : 0),   /* under the Ship's overview map when that's up there too */ lTop = rTop + (RECPH || 190) + 4;
+  RECEL.classList.toggle("paired", both); RECEL.setCssProps({ "--rct": rTop + "px" }); LKEL.setCssProps({ "--lkt": lTop + "px" }); LKTOP = lTop;
+  { const ov = view === "stars" ? OVT.sf : view === "cockpit" ? OVT.ck : -1; let ft = 0; if (ov >= 0) try { ft = Math.max(0, Math.round($("#main").getBoundingClientRect().bottom - cv.getBoundingClientRect().top - ov + 10)); } catch { ft = 0; }
+    for (const P of [RECEL, LKEL]) P.setCssProps({ "--rcfoot": ft + "px" }); RECFOOT = ft; }   /* clear of the overview map, with 10px to spare */
+  if (on && !recIsOpen()) { const t_ = "Recents"; if (RECTAB.textContent !== t_) RECTAB.setText(t_); }
+  stackTabs();
   if (!(recShow || lkShow)) { if (RECHV >= 0 && RECHVEL && !RECHVEL.isConnected) { RECHV = -1; RECHVEL = null; } return; }
   const L = recShow ? recList() : [], D_ = lkShow ? lkData() : null; LKEL.classList.toggle("ck", view === "cockpit");
   for (const P of [RECEL, LKEL]) { P.setCssProps({ "--rcop": RECOP + "%", "--rcw": (RECW || 300) + "px" }); P.classList.toggle("narrow", RECW > 0 && RECW < 250); }
-  RECEL.classList.toggle("sized", RECW > 0 || both); LKEL.classList.add("sized");   /* the same width when both show, so they share one left edge on the arc */
-  const key = L.join(",") + "|" + RECW + "|" + RECAGE + RECEMO + RECEFRONT + RECLEFT + "|" + (EMOI ? 1 : 0) + "|" + Math.floor(Date.now() / 60000) + "|" + recShow + lkShow + (D_ ? D_.i + ":" + D_.v : "") + HUDR + HUDTC + HUDGRP + COLLON + JSON.stringify(LKFOLD) + "|" + (recShow ? sel : ""); { const pos = rTop + ":" + lTop; if (pos !== RECPOS) { RECPOS = pos; if (key === RECKEY && RECLAY) win.requestAnimationFrame(() => { if (RECLAY) RECLAY(); }); } }   /* a move re-lays the rows on the arc without rebuilding (so a drag keeps its grip) */ if (key === RECKEY) return; RECKEY = key;
+  for (const P of [RECEL, LKEL]) P.classList.add("sized");   /* always the same width, so they share one left edge on the arc */
+  const key = L.join(",") + "|" + RECW + "|" + RECAGE + RECICON + RECLEFT + "|" + EMOV + "|" + Math.floor(Date.now() / 60000) + "|" + recShow + lkShow + (D_ ? D_.i + ":" + D_.v : "") + HUDSCORE + HUDICON + HUDTC + HUDGRP + COLLON + JSON.stringify(LKFOLD) + "|" + (recShow ? sel : ""); { const pos = rTop + ":" + lTop + ":" + $("#main").clientHeight + ":" + RECFOOT; if (pos !== RECPOS) { RECPOS = pos; if (key === RECKEY && RECLAY) RECLAY(); } }   /* a move re-lays the rows on the arc without rebuilding (so a drag keeps its grip) */ if (key === RECKEY) return; RECKEY = key;
+  const lk0 = LKEL.querySelector(".lkl"), lkNow = D_ ? D_.i : -1, lkTop = lk0 && LKI === lkNow ? lk0.scrollTop : 0; LKI = lkNow;   /* the same note's links redrawn (search opened, a group folded): the list stays scrolled where it was */
+  const rc0 = RECEL.querySelector(".rcrec"), rcTop = rc0 ? rc0.scrollTop : 0;   /* and Recents, as Links opens or tucks */
   RECEL.empty(); LKEL.empty(); LKHV = null; if (HUDHOV >= 0) HUDHOV = -1;
   let hd = null, box = null; const LH = 17.5;
-  if (recShow) {
+  if (recShow) { if (RECICON === "emoji") emoNeed();
   hd = RECEL.createDiv({ cls: "rch cardhd-tuck" }); hd.createSpan({ cls: "rct", text: `RECENTS · ${L.length}` });
   /* tucks away as the editors do (0.8.242): a click on its header (not on the switch) or on ›, and it waits as a tab on the edge */
   hd.addEventListener("click", e => { if (e.target instanceof Element && e.target.closest("label, input, button")) return; e.stopPropagation(); recSetOpen(false); RECKEY = ""; recSync(); });
@@ -5672,16 +5731,11 @@ function recSync(){ { const ae_ = doc.activeElement; RECLKQF = !!(ae_ && ae_.cla
   const x = hd.createEl("button", { cls: "ivm-x", text: "×", attr: { type: "button", "aria-description": "Tuck Recents away" } }); x.onclick = e => { e.stopPropagation(); recSetOpen(false); RECKEY = ""; recSync(); };
   box = RECEL.createDiv({ cls: "rcl rcrec" + (RECLEFT ? " rcleft" : "") });
   { let sr = 0; box.addEventListener("scroll", () => { if (!sr) sr = win.requestAnimationFrame(() => { sr = 0; if (RECLAY) RECLAY(); }); }, { passive: true }); }   /* scrolled rows re-take the curve */
-  /* laid out as Links is (0.8.239): 11px names on 14.5px rows, right-aligned, the age where Links shows its score, the emoji (or dot) at the end,
-     and the rows bowed along the same gentle arc, tilting a little toward the top and bottom */
-  const nR = L.length, RY = Math.max(420, nR * LH * .9),   /* the arc opens up as the list grows, so more notes never crowd it (0.8.247) */ mid = (Math.min(nR, 24) - 1) / 2;   /* gentler (0.8.241): Links' own radius rule, a little wider still */
-  L.forEach((j, r_) => { const r = box.createEl("button", { cls: "rcr" + (j === sel ? " on" : ""), attr: { type: "button" } }), em = recEmoji(j);
-    const u = Math.max(-1, Math.min(1, (r_ - mid) * LH / RY)); r.setCssProps({ "--rx": (-60 * (1 - Math.sqrt(1 - u * u))).toFixed(1) + "px", "--rr": (Math.asin(u) * .25).toFixed(4) + "rad" });
-    const mark = () => { if (em) r.createSpan({ cls: "rce", text: em }); else { const d_ = r.createSpan({ cls: "rcd" }); d_.setCssProps({ "--dc": N[j].level >= 3 ? GRAD[N[j].level][0] : N[j].level === 2 ? css.l2 : css.l1 }); } };
-    if (RECEFRONT) { mark(); r.createSpan({ cls: "rcn", text: recName(j, em) }); if (RECAGE) r.createSpan({ cls: "rca", text: ago(N[j].mt) }); }
-    else { r.createSpan({ cls: "rca", text: ago(N[j].mt) }); r.createSpan({ cls: "rcn", text: recName(j, em) }); mark(); }
+  /* laid out as Links is (0.8.239): the icon, the name, and the age where Links shows its score; layPanel sets each row on the arc */
+  L.forEach(j => { const r = box.createEl("button", { cls: "rcr" + (j === sel ? " on" : ""), attr: { type: "button" } });
+    { const nm = hudIcon(r, j, RECICON); r.createSpan({ cls: "rcn", text: nm }); if (RECAGE) r.createSpan({ cls: "rca", text: ago(N[j].mt) }); }
     r.onclick = e => { e.stopPropagation(); if (shiftLink(j, e)) return; if (openKind(e)) { openAs(j, openKind(e)); return; } navTo(j); toEditor(j); RECKEY = ""; }; hudDrag(r, j);
-    /* hold ⌘ over a row for its mini preview, as on Links (0.8.244); with "Automatically see mini-preview on hover" on, it shows on hover alone */
+    /* hold ⌘ over a row for its mini preview, as on Links (0.8.244); with "Show mini-preview on hover" on, it shows on hover alone */
     r.addEventListener("pointerenter", () => { RECHV = j; RECHVEL = r; recPv(); }); r.addEventListener("pointerleave", () => { if (RECHV === j) { RECHV = -1; RECHVEL = null; recPv(); } }); }); }
   /* Links, the second section (0.8.284): each linked note once (← in, → out, ↔ both), up links first, then by relevance. A row is the arrow, the name in its level's color
      (or a dot, Display → HUD links → Colored names) and its relevance score where Recents shows the age. Hover draws a line to its note; click goes there (⌘ support note, Shift a new orb) */
@@ -5695,14 +5749,14 @@ function recSync(){ { const ae_ = doc.activeElement; RECLKQF = !!(ae_ && ae_.cla
       for (const g_ of lbox.querySelectorAll(".lkg")) { let nx = g_.nextElementSibling, any = false; while (nx && !nx.classList.contains("lkg")) { if (!nx.hidden && nx.classList.contains("lkr")) any = true; nx = nx.nextElementSibling; } g_.hidden = !!q && !any; }
       lct.setText(q ? `LINKS · ${m}/${n_}` : `LINKS · ${n_}`); if (RECLAY) RECLAY(); };
     const lkClose = () => { LKQ = ""; LKQOPEN = false; RECKEY = ""; recSync(); };
-    lsb.onclick = e => { e.stopPropagation(); if (LKQOPEN) { lkClose(); return; } LKQOPEN = true; RECKEY = ""; recSync(); const f_ = LKEL.querySelector(".lkq"); if (f_ instanceof HTMLInputElement) f_.focus(); };
+    lsb.onclick = e => { e.stopPropagation(); if (LKQOPEN) { lkClose(); return; } LKQOPEN = true; RECKEY = ""; recSync(); const f_ = LKEL.querySelector(".lkq"); if (f_ instanceof HTMLInputElement) f_.focus({ preventScroll: true }); };
     if (lqi) { const q_ = lqi; for (const ty of ["pointerdown", "click", "wheel"]) q_.addEventListener(ty, e => e.stopPropagation());
       q_.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); lkClose(); } });
       q_.addEventListener("input", () => { const was = !!LKQ.trim(); LKQ = q_.value; const nowQ = !!LKQ.trim();
         /* folded groups hide their rows: the first letter typed (or the last erased) redraws with them open, keeping the field's focus */
-        if (was !== nowQ && Object.keys(LKFOLD).length) { const pos = q_.selectionStart; RECKEY = ""; recSync(); const f_ = LKEL.querySelector(".lkq"); if (f_ instanceof HTMLInputElement) { f_.focus(); f_.setSelectionRange(pos, pos); } return; }
+        if (was !== nowQ && Object.keys(LKFOLD).length) { const pos = q_.selectionStart; RECKEY = ""; recSync(); const f_ = LKEL.querySelector(".lkq"); if (f_ instanceof HTMLInputElement) { f_.focus({ preventScroll: true }); f_.setSelectionRange(pos, pos); } return; }
         lkApply(); });
-      if (RECLKQF) win.setTimeout(() => { if (q_.isConnected) { q_.focus(); const L_ = q_.value.length; q_.setSelectionRange(L_, L_); } }, 0); }
+      if (RECLKQF) win.setTimeout(() => { if (q_.isConnected) { q_.focus({ preventScroll: true }); const L_ = q_.value.length; q_.setSelectionRange(L_, L_); } }, 0); }
     lhd.addEventListener("click", e => { if (e.target instanceof Element && e.target.closest("label, input, button")) return; e.stopPropagation(); hudCol(true); RECKEY = ""; recSync(); });
     const x2 = lhd.createEl("button", { cls: "ivm-x", text: "×", attr: { type: "button", "aria-description": "Tuck Links away" } }); x2.onclick = e => { e.stopPropagation(); hudCol(true); RECKEY = ""; recSync(); };
     lbox = LKEL.createDiv({ cls: "rcl lkl rcleft" });
@@ -5725,10 +5779,10 @@ function recSync(){ { const ae_ = doc.activeElement; RECLKQF = !!(ae_ && ae_.cla
     const collJ = new Set(); if (HUDSORT === "lvl" && pI >= 0) { const extra = []; for (const [g_, js] of groups) for (const j of js) if (!extra.includes(j)) { extra.push(j); if (g_ === GCOLL0) collJ.add(j); } groups.clear();
       const all = [...segs[0][1], ...segs[2][1], ...extra].sort((a, b) => { const A = lvS(a), B = lvS(b); return B[0] - A[0] || B[1] - A[1]; }), me = lvS(pI), k = all.findIndex(j => { const A = lvS(j); return A[0] < me[0] || (A[0] === me[0] && A[1] < me[1]); }), cut = k < 0 ? all.length : k; segs[0][1] = all.slice(0, cut); segs[2][1] = all.slice(cut); }
     const rowsFor = [...segs, ...[...groups].filter(([g_]) => g_[0] === "→"), ...[...groups].filter(([g_]) => g_[0] !== "→")];
-    if (HUDEMO && !HUDEMOL) { HUDEMOL = true; void loadEmo().then(() => { RECKEY = ""; recSync(); }); }
+    if (HUDICON === "emoji") emoNeed();
     const GCOLL_ = "→ " + ((host.collectionKeys ? host.collectionKeys()[0] : "") || "collections");
     for (const [g0_, js] of rowsFor) { let g_ = g0_;
-      if (g_ === "@here") { const h_ = lbox.createDiv({ cls: "lkg lkhere" }); h_.createSpan({ cls: "lkht", text: N[pI].title }); if (HUDLSC) { const v = +(N[pI].score || 0); h_.createSpan({ cls: "lks", text: v.toFixed(v < 10 ? 1 : 0) }); } continue; }   /* the picked note itself, in its own pill */
+      if (g_ === "@here") { const h_ = lbox.createDiv({ cls: "lkg lkhere" }); h_.createSpan({ cls: "lkht", text: N[pI].title }); if (HUDSCORE === "link") { const v = +(N[pI].score || 0); h_.createSpan({ cls: "lks", text: v.toFixed(v < 10 ? 1 : 0) }); } continue; }   /* the picked note itself, in its own pill */
       if (g_ && g_.startsWith("@h:")) { const h_ = lbox.createDiv({ cls: "lkg lkgh" }); h_.createSpan({ text: g_.slice(3) }); h_.createSpan({ cls: "lkgn", text: String(js.length) }); g_ = null; }   /* a Relative Emergence header, the quiet number after it */
       if (g_) { const fo = LKFOLD[g_] === true, gh = lbox.createEl("button", { cls: "lkg", attr: { type: "button" } }); gh.setCssProps({ "--lgc": g_ === GCOLL_ && COLLON ? collCoral() : css.prop }); gh.createSpan({ text: `${g_.slice(2).toUpperCase()} · ${js.length}  ${fo ? "▸" : "▾"}` });   /* the name first, its fold arrow after; each row carries its own → or ← (0.8.307) */
         gh.onclick = e => { e.stopPropagation(); if (LKFOLD[g_]) delete LKFOLD[g_]; else LKFOLD[g_] = true; save("iv-lkfold", LKFOLD); RECKEY = ""; recSync(); }; if (fo && !LKQ.trim()) continue; }   /* a property's group folds, remembered (0.8.297) */
@@ -5736,55 +5790,79 @@ function recSync(){ { const ae_ = doc.activeElement; RECLKQF = !!(ae_ && ae_.cla
       const r = lbox.createEl("button", { cls: "rcr lkr" + (D_.ck && j === D_.lock ? " on" : "") + (dimJ ? " dim" : ""), attr: { type: "button", "data-q": N[j].title.toLowerCase() } }); hudDrag(r, j);
       /* each name in the color of its line, map or Starship: up gold, related purple, above blue, below green (0.8.301) */
       const col = (D_.ck ? (SL[CK.kind.get(j) || "prop"] || (CK.SL || {})[CK.kind.get(j) || "prop"]) : (() => { try { return edgeColor(D_.i, j, upOf(D_.i, j)); } catch (_) { return ""; } })()) || ink;
-      if (HUDORB) { const L_ = N[j].level || 1, o_ = r.createSpan({ cls: "lkorb lv" + L_ }), g2 = LVGRAD[L_]; o_.setCssProps({ "--o0": g2 ? g2[0] : L_ === 2 ? css.l2 : css.l1, "--o1": g2 ? g2[1] : L_ === 2 ? css.l2 : css.l1 }); }   /* the Holodeck tab's orb in place of the dot (0.9.115) */
-      else if (!HUDTC) { const d_ = r.createSpan({ cls: "rcd" }); d_.setCssProps({ "--dc": col }); }
-      if (HUDUNQ && !(D_.inS.has(j) && !D_.outS.has(j))) r.classList.add("unqdim");   /* Show unrequited notes: the rest step back (0.9.115) */
-      if (HUDARR) r.createSpan({ cls: "lka", text: g_ ? g_[0] : D_.inS.has(j) && D_.outS.has(j) ? "↔" : D_.inS.has(j) ? "←" : "→" });
-      let emL = null; if (HUDEMO && EMOI && EMOI[j]) { emL = LEAD_EMO.exec(N[j].title); const e_ = r.createSpan({ cls: "rce" + (emL ? " rceown" : ""), text: EMOI[j] }); void e_; }   /* emojis on Links rows, the file name's own with a dot (0.9.115) */
-      const nm = r.createSpan({ cls: "rcn" + (HUDTC || g_ || collJ.has(j) ? " lkc" : ""), text: emL ? N[j].title.slice(emL[0].length) : N[j].title }); if (g_) nm.setCssProps({ "--lc": g_ === GCOLL_ && COLLON ? collCoral() : css.prop });   /* other properties in slate, as on the map; collections coral only with the switch (0.8.354) */ else if (collJ.has(j)) nm.setCssProps({ "--lc": COLLON ? collCoral() : css.prop }); else if (HUDTC) nm.setCssProps({ "--lc": col });
-      if (HUDLSC && HUDSORT !== "rel") { const v = +(N[j].score || 0); r.createSpan({ cls: "rca lks", text: v.toFixed(v < 10 ? 1 : 0) }); }   /* link score in place of relevance (0.9.115) */
-      else if (HUDR && D_.sc.has(j)) r.createSpan({ cls: "rca lks", text: String(D_.sc.get(j)) });
+      if (HUDUNQ && !(D_.inS.has(j) && !D_.outS.has(j))) r.classList.add("unqdim");   /* Highlight unrequited links: the rest step back (0.9.115) */
+      if (HUDARR) r.createSpan({ cls: "lka" + (HUDTC ? "" : " lkc"), text: g_ ? g_[0] : D_.inS.has(j) && D_.outS.has(j) ? "↔" : D_.inS.has(j) ? "←" : "→" }).setCssProps({ "--lc": col });   /* with Colored names off, the arrow keeps the line's color */
+      const name_ = hudIcon(r, j, HUDICON);
+      const nm = r.createSpan({ cls: "rcn" + (HUDTC || g_ || collJ.has(j) ? " lkc" : ""), text: name_ }); if (g_) nm.setCssProps({ "--lc": g_ === GCOLL_ && COLLON ? collCoral() : css.prop });   /* other properties in slate, as on the map; collections coral only with the switch (0.8.354) */ else if (collJ.has(j)) nm.setCssProps({ "--lc": COLLON ? collCoral() : css.prop }); else if (HUDTC) nm.setCssProps({ "--lc": col });
+      if (HUDSCORE === "link") { const v = +(N[j].score || 0); r.createSpan({ cls: "rca lks", text: v.toFixed(v < 10 ? 1 : 0) }); }   /* link score in place of relevance (0.9.115) */
+      else if (HUDSCORE === "rel" && D_.sc.has(j)) r.createSpan({ cls: "rca lks", text: String(D_.sc.get(j)) });
       /* in the Starship a click locks onto that note's panel, a second click flies there, as its own list did */
       r.onclick = e => { e.stopPropagation(); if (openKind(e)) { openAs(j, openKind(e)); return; } if (D_.ck) { const was = (CK.items[CK.lock] || {}).i === j; ckLockNote(j); if (was) CK.auto = true; else ckSwingTo(j); RECKEY = ""; return; } if (shiftLink(j, e)) return; navTo(j); toEditor(j); };
-      r.addEventListener("pointerenter", ev => { if (D_.ck) { CK.hovS = j; CK.hovEl = r; if (CMDK || ev.metaKey || ev.ctrlKey) { SHIPPV = true; RECHV = j; RECHVEL = r; recPv(); } return; }   /* the Starship: the tether, and with ⌘ held the spot preview too (0.9.119) */ HUDHOV = j; LKHV = r; RECHV = j; RECHVEL = r; recPv(); draw(); });
+      r.addEventListener("pointerenter", ev => { if (D_.ck) { CK.hovS = j; CK.hovEl = r; if (CMDK || ev.metaKey || ev.ctrlKey || HUDPV) { SHIPPV = true; RECHV = j; RECHVEL = r; recPv(); } return; }   /* the Starship: the tether, and with ⌘ held the spot preview too (0.9.119) */ HUDHOV = j; LKHV = r; RECHV = j; RECHVEL = r; recPv(); draw(); });
       r.addEventListener("pointerleave", () => { if (D_.ck) { if (CK.hovS === j) { CK.hovS = -1; CK.hovEl = null; } if (RECHV === j) { RECHV = -1; RECHVEL = null; SHIPPV = false; hudPv(-1); } return; } if (HUDHOV === j) { HUDHOV = -1; LKHV = null; } if (RECHV === j) { RECHV = -1; RECHVEL = null; recPv(); } draw(); }); } } }
   if (lkShow && LKQ.trim()) { const q = LKQ.trim().toLowerCase(), lct_ = lhd.querySelector(".rct"); let m = 0; for (const r_ of lbox.querySelectorAll(".lkr")) { const hit = (r_.dataset.q || "").includes(q); r_.hidden = !hit; if (hit) m++; }
     for (const g_ of lbox.querySelectorAll(".lkg")) { let nx = g_.nextElementSibling, any = false; while (nx && !nx.classList.contains("lkg")) { if (!nx.hidden && nx.classList.contains("lkr")) any = true; nx = nx.nextElementSibling; } g_.hidden = !any; }
     if (lct_) lct_.setText(`LINKS · ${m}/${lbox.querySelectorAll(".lkr").length}`); }
+  if (lbox && lkTop) lbox.scrollTop = lkTop;
   if (recShow) recGrip(RECEL); if (lkShow) recGrip(LKEL); RECEL.setCssProps({ "--rcrows": String(RECROWS) }); if (both) recVGrip();
+  if (box && rcTop) box.scrollTop = rcTop;
   RECLAY = () => { if (recShow && hd && box) layPanel(RECEL, hd, box, LH); if (lkShow && lhd && lbox) layPanel(LKEL, lhd, lbox, LH);
     if (both && !RECEL.hidden) { const ph = RECEL.offsetHeight; if (ph && Math.abs(ph - RECPH) > 2) { RECPH = ph; win.requestAnimationFrame(() => { if (!dead) recSync(); }); } } };   /* Links' slot follows Recents' real height */
-  win.requestAnimationFrame(RECLAY); }
-/* lay one HUD panel on the shared arc (0.8.287): the arc belongs to the map, centered on its height, so Recents and Links ride one curve. Each row shifts and tilts with it;
+  RECLAY(); win.requestAnimationFrame(() => { if (RECLAY) RECLAY(); }); }   /* right away, so the rebuilt rows are never painted without their outline and tilt; once more next frame, for a panel that had no size yet */
+/* lay one HUD panel on the shared arc (0.8.287): the arc belongs to the map, centered on its height, so Recents and Links ride one curve. The arc is one large circle: a panel turns as a whole
+   to sit square on it (th, sh), and inside it each row shifts and tilts by the little that's left (bow, ang), so every corner is square and the gap between the panels stays even.
+   That turn is worked out here and given to the outline, the header, and each row (T, place), never set in CSS on the panel or the list: the browser draws those flat and turns the picture, which blurs every letter;
    the panel's edges follow the rows (top parallel to the header, bottom under the last row in view), with a hairline divider under the header */
-function layPanel(P, hd, box, LH){ if (!P || P.hidden) return; const w = P.clientWidth, h = P.clientHeight; if (!w || !h) return;
-  const pr = P.getBoundingClientRect(), bxr = box.getBoundingClientRect(), oy = P.offsetTop, Hm = $("#main").clientHeight || h, m = 4, f = v => v.toFixed(1);
-  const Rr = Math.max(Hm, 520) * .62, s3 = y => { const u = Math.max(-1, Math.min(1, (y + oy - Hm / 2) / Rr)); return 90 * (1 - Math.sqrt(1 - u * u)); }, s3Max = Math.max(s3(-oy), s3(Hm - oy));
-  const rowsAll = [...box.querySelectorAll(".rcr, .lkg")], inV = q => q.bottom > bxr.top + 2 && q.top < bxr.bottom - 2; for (const rr of rowsAll) rr.setCssProps({ "--rx": "0px", "--rr": "0rad" });
-  for (const rr of rowsAll) { const q = rr.getBoundingClientRect(); if (!q.height) continue; const cy_ = q.top + q.height / 2 - pr.top, dy = 4, sl = (s3(cy_ + dy) - s3(cy_ - dy)) / (2 * dy) * .6;
-    const lim = 7 / Math.max(40, q.width), ta = Math.max(-lim, Math.min(lim, Math.atan(sl)));   /* a wide row tilts less, so its far end never drifts into the next row (0.8.260) */
-    rr.setCssProps({ "--rx": (-s3(cy_) * .6).toFixed(1) + "px", "--rr": ta.toFixed(4) + "rad" }); }
-  let base = 1e9; for (const rr of rowsAll) { const q = rr.getBoundingClientRect(); if (!q.height || !inV(q)) continue; const cy_ = q.top + q.height / 2 - pr.top; base = Math.min(base, q.left - pr.left - 12 - (s3Max - s3(cy_)) * .6); }
+function layPanel(P, hd, box, LH){ if (!P || P.hidden || !hd.isConnected) return;   /* a list already replaced has no sizes, and would draw the outline wrong */
+  const w = P.clientWidth, h = P.clientHeight; if (!w || !h) return;
+  const oy = P.offsetTop, edge = Math.max(0, $("#main").clientWidth - P.offsetLeft - P.offsetWidth - (parseFloat(P.style.getPropertyValue("--hr")) || 0)), Hm = ($("#main").clientHeight || h) + $("#trail").offsetHeight, m = 4, f = v => v.toFixed(1);
+  /* the circle, 7 times as wide as the map is tall. pm: how far the panel's middle is below the map's; past that, mid: the panel's own middle (for Recents, the middle it has with Links open, so it holds still as Links opens and tucks), th: its turn, sh: its shift left.
+     bow, ang: what's left of the shift and the tilt at a height inside the panel. All 0 when the shape is straight */
+  const Rc = Math.max(Hm, 520) * 7, mid = P === RECEL ? (hd.offsetTop + hd.offsetHeight + 3 + 17.5 * RECROWS + 37) / 2 : h / 2, pm = Math.max(-.8 * Rc, Math.min(.8 * Rc, oy + mid - Hm / 2)), th = HUDARC ? Math.asin(pm / Rc) : 0, sh = HUDARC ? Rc - Math.sqrt(Rc * Rc - pm * pm) : 0;
+  const bow = y => HUDARC ? Rc - Math.sqrt(Math.max(0, Rc * Rc - (y - mid) * (y - mid))) : 0, ang = y => HUDARC ? Math.asin(Math.max(-1, Math.min(1, (y - mid) / Rc))) : 0, bowMax = bow(0);
+  const cs = Math.cos(th), sn = Math.sin(th), T = (x, y) => [w / 2 - sh + cs * (x - w / 2) - sn * (y - mid), mid + sn * (x - w / 2) + cs * (y - mid)];
+  const place = (el, x, y, dx, a) => { const [X, Y] = T(x + dx, y); el.setCssProps({ "--rx": (X - x).toFixed(2) + "px", "--ry": (Y - y).toFixed(2) + "px", "--rr": (th + a).toFixed(4) + "rad" }); };   /* x, y: the point the element turns about */
+  /* the list cuts off what leaves it, so when curved it reaches this much further on every side than it looks, for the rows' tilt and shift; the slanted fades and the clip below take the extra away again */
+  const Ex = HUDARC ? Math.ceil(Hm / 50) + 6 : 0, Ey = HUDARC ? Math.ceil(w * .04) + 4 : 0; P.classList.toggle("arc", HUDARC); P.setCssProps({ "--rex": Ex + "px", "--rey": Ey + "px" });
+  const b0 = box.offsetTop, bw = box.offsetWidth, bh = box.offsetHeight, bt = b0 + Ey, bb = b0 + bh - Ey, bl = box.offsetLeft, st = box.scrollTop, sx = box.scrollLeft;
+  /* each row's place in the panel from layout offsets, which ignore transforms: nothing is flattened to measure it, so a scroll moves rows along the curve
+     instead of letting them straighten and swing back. All reads come before any write, so this costs one layout, not one per row */
+  const rowsAll = [...box.querySelectorAll(".rcr, .lkg")], geo = rr => { const h_ = rr.offsetHeight; if (!h_) return null; const own = rr.offsetParent === box;
+    return { t: b0 + (own ? box.clientTop + rr.offsetTop : rr.offsetTop - b0) - st, l: bl + (own ? box.clientLeft + rr.offsetLeft : rr.offsetLeft - box.offsetLeft) - sx, h: h_, w: rr.offsetWidth }; };
+  const G = rowsAll.map(geo), inV = q => q && q.t + q.h > bt + 2 && q.t < bb - 2;
+  rowsAll.forEach((rr, k_) => { const q = G[k_]; if (!q) return; const cy_ = q.t + q.h / 2; place(rr, q.l + q.w, cy_, -bow(cy_), ang(cy_)); });
+  /* the left edge hugs the widest row in view: its shifted left end, less the arc's run to the panel's ends */
+  let base = 1e9; for (const q of G) { if (!inV(q)) continue; base = Math.min(base, q.l - 12 - bowMax); }
   if (base > 1e8) base = m;
-  const xl = y => base + (s3Max - s3(y)) * .6, xrr = y => w - m - s3(y) * .6 + 2;
+  const xl = y => base + bowMax - bow(y), xrr = y => w - m - bow(y) + 2;
   /* the edges come from the panel's own slots, not from whichever rows are in view, so scrolling never reshapes the panel (0.8.287) */
-  const slotAng = y => { const dy = 4, sl = (s3(y + dy) - s3(y - dy)) / (2 * dy) * .6, lim = 7 / Math.max(40, bxr.width - 20); return Math.max(-lim, Math.min(lim, Math.atan(sl))); };
-  const bt = bxr.top - pr.top, bb = bxr.bottom - pr.top, scr = box.scrollHeight > box.clientHeight + 1, rin = rowsAll.filter(rr => { const q = rr.getBoundingClientRect(); return q.height && inV(q); });
-  const lastIn = rin.length ? rin[rin.length - 1].getBoundingClientRect() : null, lastY = scr || !lastIn ? bb - 6 - LH / 2 : lastIn.top + lastIn.height / 2 - pr.top;
-  const aT = slotAng(bt + 11 + LH / 2), aB = slotAng(lastY); hd.setCssProps({ "--rh": aT.toFixed(4) + "rad" });
+  const scr = box.scrollHeight > box.clientHeight + 1, rin = G.filter(inV);
+  const lastIn = rin.length ? rin[rin.length - 1] : null, lastY = scr || !lastIn ? bb - 6 - LH / 2 : lastIn.t + lastIn.h / 2;
+  const aT = ang(bt), aB = ang(lastY + 19);
   const hx = hd.offsetLeft + hd.offsetWidth, hy = hd.offsetTop - 6, lx = xrr(lastY) - 12, ly = lastY + 19;
   const lineY = (ax, ay, a, x) => ay - Math.tan(a) * (ax - x), solve = (ax, ay, a, xf) => { let y = ay; for (let k_ = 0; k_ < 4; k_++) y = lineY(ax, ay, a, xf(y)); return y; };
   const yTR = solve(hx, hy, aT, xrr), yTL = solve(hx, hy, aT, xl), yBR = solve(lx, ly, aB, xrr), yBL = solve(lx, ly, aB, xl);
-  let d = `M${f(xl(yTL))} ${f(yTL)} L${f(xrr(yTR))} ${f(yTR)}`; for (let y = yTR; y <= yBR; y += 6) d += ` L${f(xrr(y))} ${f(y)}`;
-  d += ` L${f(xrr(yBR))} ${f(yBR)} L${f(xl(yBL))} ${f(yBL)}`; for (let y = yBL; y >= yTL; y -= 6) d += ` L${f(xl(y))} ${f(y)}`; d += " Z";
+  /* its corners are round, 12px as on every other popup: each edge stops short of the corner and an arc joins them */
+  const R = 12, top_ = x => lineY(hx, hy, aT, x), bot = x => lineY(lx, ly, aB, x), cTL = xl(yTL) + R, cTR = xrr(yTR) - R, cBR = xrr(yBR) - R, cBL = xl(yBL) + R, arc = (x, y) => ` A${R} ${R} 0 0 1 ${f(x)} ${f(y)}`;
+  let d = `M${f(cTL)} ${f(top_(cTL))} L${f(cTR)} ${f(top_(cTR))}` + arc(xrr(yTR + R), yTR + R); for (let y = yTR + R + 6; y < yBR - R; y += 6) d += ` L${f(xrr(y))} ${f(y)}`;
+  d += ` L${f(xrr(yBR - R))} ${f(yBR - R)}` + arc(cBR, bot(cBR)) + ` L${f(cBL)} ${f(bot(cBL))}` + arc(xl(yBL - R), yBL - R); for (let y = yBL - R - 6; y > yTL + R; y -= 6) d += ` L${f(xl(y))} ${f(y)}`; d += ` L${f(xl(yTL + R))} ${f(yTL + R)}` + arc(cTL, top_(cTL)) + " Z";
   /* the divider sits on the list's top edge, so rows scrolled up go under it, never into the header (0.8.287) */
-  const dR = solve(hx, bt + 1, aT, xrr), dL = solve(hx, bt + 1, aT, xl), dv = `M${f(xl(dL) + 1)} ${f(dL)} L${f(xrr(dR) - 1)} ${f(dR)}`;
+  /* on a map it runs on to the edge the panel hangs from, so a see-through panel reads as joined to it; that stretch (rcext) fades as the panel turns solid and its own edge shows */
+  const dR = solve(hx, bt + 1, aT, xrr), dX = xrr(dR) - 1, dL = solve(hx, bt + 1, aT, xl), dv = `M${f(xl(dL) + 1)} ${f(dL)} L${f(dX)} ${f(lineY(hx, bt + 1, aT, dX))}`, yE = lineY(hx, bt + 1, aT, w), dE = w / 2 + (w / 2 + edge + sh + (yE - mid) * Math.sin(th)) / Math.cos(th);   /* the map's edge, as the turned panel sees it */
   let sv = P.querySelector(":scope > svg.rcbg"); if (!sv) { sv = doc.createElementNS("http://www.w3.org/2000/svg", "svg"); sv.setAttribute("class", "rcbg"); sv.setAttribute("aria-hidden", "true"); P.prepend(sv); }
   sv.setAttribute("width", String(w)); sv.setAttribute("height", String(h)); sv.setAttribute("viewBox", `0 0 ${w} ${h}`); sv.empty();
-  const pa = doc.createElementNS("http://www.w3.org/2000/svg", "path"); pa.setAttribute("d", d); sv.appendChild(pa);
-  const pv = doc.createElementNS("http://www.w3.org/2000/svg", "path"); pv.setAttribute("d", dv); pv.setAttribute("class", "rcdiv"); sv.appendChild(pv);
-  hd.setCssProps({ "--rx": "0px", "--rpl": (xl(yTL) + 10).toFixed(1) + "px", "--rpr": Math.max(0, w - xrr(yTR) - 4).toFixed(1) + "px", "--rh": aT.toFixed(4) + "rad" }); }
-if (RECON && RECEMO && !EMOI) void loadEmo().then(() => { RECKEY = ""; if (!dead) recSync(); });
+  const gT = doc.createElementNS("http://www.w3.org/2000/svg", "g"); if (HUDARC) gT.setAttribute("transform", `translate(${(-sh).toFixed(2)} 0) rotate(${(th * 180 / Math.PI).toFixed(3)} ${f(w / 2)} ${f(mid)})`); sv.appendChild(gT);
+  const pa = doc.createElementNS("http://www.w3.org/2000/svg", "path"); pa.setAttribute("d", d); gT.appendChild(pa);
+  const pv = doc.createElementNS("http://www.w3.org/2000/svg", "path"); pv.setAttribute("d", dv); pv.setAttribute("class", "rcdiv"); gT.appendChild(pv);
+  if (view !== "cockpit" && dE > dX) { const px_ = doc.createElementNS("http://www.w3.org/2000/svg", "path"); px_.setAttribute("d", `M${f(dX)} ${f(lineY(hx, bt + 1, aT, dX))} L${f(dE)} ${f(lineY(hx, bt + 1, aT, dE))}`); px_.setAttribute("class", "rcdiv rcext"); gT.appendChild(px_); }
+  place(hd, hx, hd.offsetTop + hd.offsetHeight / 2, 0, aT); hd.setCssProps({ "--rpl": (xl(yTL) + 10).toFixed(1) + "px", "--rpr": Math.max(0, w - xrr(yTR) - 4).toFixed(1) + "px" });
+  for (const g_ of P.querySelectorAll(":scope > .rcgrip, :scope > .rcvgrip")) place(g_, g_.offsetLeft + g_.offsetWidth / 2, g_.offsetTop + g_.offsetHeight / 2, 0, 0);
+  if (!HUDARC) return;
+  /* the list's fades and clip, slanted along the divider and the bottom edge. A CSS gradient counts from the corner it points away from: from() is how far along it a point is */
+  const fT = th + aT, fB = th + aB, in_ = ([x, y]) => [x - bl, y - b0], from = (p, dx, dy) => (p[0] - bw / 2) * dx + (p[1] - bh / 2) * dy + (bw * Math.abs(dx) + bh * Math.abs(dy)) / 2;
+  const tR = in_(T(hx, bt)), bR = in_(T(hx, bb)), at = (x, y, a) => in_(T(x, lineY(hx, y, a, x))).map(v => v.toFixed(1) + "px").join(" ");
+  box.setCssProps({ "--rmt": fT.toFixed(4) + "rad", "--rmt0": from(tR, -Math.sin(fT), Math.cos(fT)).toFixed(1) + "px", "--rmb": fB.toFixed(4) + "rad", "--rmb0": from(bR, Math.sin(fB), -Math.cos(fB)).toFixed(1) + "px",
+    "--rclip": `polygon(${at(xl(bt) - 2, bt, aT)}, ${at(w, bt, aT)}, ${at(w, bb, aB)}, ${at(xl(bb) - 2, bb, aB)})` }); }
 /* Links' rows are buttons in the Recents panel now (0.8.284): the map's own pointer and wheel handlers for them are gone */
 // ---------- Contrails (0.8.56): a breadcrumb trail you can see, subtle ----------
 // Each jump from one note to the next draws itself along a gentle arc (a small rocket can fly it: Display → Contrails → Rocket), leaving a vapor trail: a bright thin core inside a soft
@@ -6067,7 +6145,8 @@ function edLook(el){ const SFE = CARDTH === "starfield", th = SFE ? "starfield" 
   const bv = bodyVars(); el.setCssProps(Object.fromEntries(Object.keys(bv).map(nm => [nm, m || fm ? bv[nm] : ""])));
   const cs = win.getComputedStyle(root), g = nm => SFE ? SFPAL[nm] || "" : cs.getPropertyValue(nm).trim(), V = EDV(g("--bg"), g("--panel"), g("--ink"), g("--muted"), g("--line"), g("--accent"), g("--accent-soft"));
   el.setCssProps(Object.fromEntries(Object.keys(V).map(nm => [nm, m ? V[nm] : fm && bv[nm] ? bv[nm] : ""])));   /* a forced mode keeps Obsidian's own variables, re-read on the card */
-  { const bs = parseFloat(win.getComputedStyle(doc.body).getPropertyValue("--font-text-size")) || 16; el.setCssProps({ "--font-text-size": CARDFS === 100 ? "" : (bs * CARDFS / 100).toFixed(1) + "px" }); }
+  { const bs = parseFloat(win.getComputedStyle(doc.body).getPropertyValue("--font-text-size")) || 16; const pf = win.getComputedStyle(doc.body).getPropertyValue("--font-preferred-size").trim();
+    el.setCssProps({ "--font-text-size": CARDFS === 100 ? "" : (bs * CARDFS / 100).toFixed(1) + "px", "--font-preferred-size": CARDFS === 100 || !pf ? "" : `calc(${pf} * ${CARDFS / 100})` }); }   /* newer Obsidian sizes note text from --font-preferred-size, worked out on the body, so the first one alone changed nothing */
   { const rs = SFLINKS ? win.getComputedStyle(root) : null, lc = nm => rs && rs.getPropertyValue(nm).trim() || g(nm);   /* Starfield link colors on: the editors use the map's link colors too, below red (0.8.294) */
     el.setCssProps({ "--cardop": CARDOP + "%", "--upp": lc("--upp"), "--rel": lc("--rel"), "--up": lc("--up"), "--down": lc("--down"), "--prop": g("--prop") }); }
   /* the Starfield theme's editor (0.8.224): pink for the chrome (no link line uses it), headings in nebula colors, H6 as small capitals,
@@ -6138,7 +6217,7 @@ function makeEd(kind){
   const tab = side ? $("#main").createEl("button", { cls: "dtab edtab edtab-" + kind, attr: { "aria-label": "Show the editor", title: "Show the editor" } }) : null; if (tab) tab.hidden = true;
   const o = { kind, el, nav, strip, drop, open_: "", sub_: "", ed: null, path: null, key: "", pb, col: side && pref("iv-edcol-" + kind, false) === true,
     tabSync(){ if (!tab) return; const on = o.col && !!o.path; tab.hidden = !on; if (!on) return; const nm = t.textContent || "";
-      tab.setText((kind === "left" ? "›  " : "‹  ") + (nm.length > 40 ? nm.slice(0, 39) + "…" : nm)); if (kind === "right") tab.style.right = sideW() + "px"; },
+      tab.setText((kind === "left" ? "›  " : "‹  ") + (nm.length > 40 ? nm.slice(0, 39) + "…" : nm)); if (kind === "right") tab.style.right = sideW() + "px"; if (kind === "right") stackTabs(); },
     collapse(c){ o.col = c; save("iv-edcol-" + kind, c); if (o.path) { el.hidden = c; o.key = ""; o.place(); } o.tabSync(); edFree(); if (!c && o.ed) { o.ed.resize(); } draw(); },
     place(){ o.tabSync(); if (el.hidden) return; const r = edRect(kind), c = cv.getBoundingClientRect(), pr = (el.offsetParent || el.parentElement).getBoundingClientRect(), key = [r.x, r.y, r.w, r.h, c.left - pr.left, c.top - pr.top].join(); if (key === o.key) return; o.key = key;
       el.style.left = (c.left - pr.left + r.x) + "px"; el.style.top = (c.top - pr.top + r.y) + "px"; el.style.width = r.w + "px"; el.style.height = r.h + "px"; if (o.ed) o.ed.resize(); },
@@ -7541,6 +7620,8 @@ function drawLive(){ if (!LIVE.links.length && !LIVE.rings.length) return; const
     ctx.lineWidth = 4; ctx.strokeStyle = css.bg; ctx.strokeText(t_, x, y - r - 8); ctx.fillStyle = css.ink; ctx.fillText(t_, x, y - r - 8); }
   ctx.globalAlpha = 1; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   draw(); }   // keep drawing until the last flare fades
+/* emojis read while Obsidian was still indexing are incomplete (a base's column comes from properties and tags): read them once more when it's done */
+if (host.onIndexed) host.onIndexed(() => { if (dead || !(EMO || EMOTRY)) return; void Promise.resolve(emoBusy).then(() => loadEmo()).then(() => { if (!dead) { draw(); recSync(); } }); });
 if (host.onLinks) host.onLinks((p_, list) => { const i_ = PIDX.get(p_); if (i_ != null) { N[i_].mt = Date.now(); RECV++; } liveLinks(p_, list); recSync(); });   /* a note just changed moves to the top of Recents (0.8.235) */
 /* a note moved or renamed (0.8.175): its path, folder and name change in place and the map glides it to its new spot, no rescan */
 const ftAdd = (dir, dlt) => { if (!dir) return; const parts = dir.split("/"); let p = "";
@@ -7826,9 +7907,9 @@ $("#dplay").onclick = () => drifting ? driftStop() : driftStart(); syncDrift();
 let MINI = pref("iv-mini", false) === true, MB = null;   // MB: the world box the overview shows
 const miniCv = doc.createElement("canvas"); miniCv.className = "minimap"; miniCv.hidden = true; cv.parentElement.appendChild(miniCv); const mctx = miniCv.getContext("2d");
 const miniOn = () => MINI && view === "stars" && !S3D && W > 520 && H > 380 && !(CAP.on && CAP.hide);
-function drawMini(){ if (!miniOn() || !BODIES.length) { miniCv.hidden = true; return; } miniCv.hidden = false;
+function drawMini(){ if (!miniOn() || !BODIES.length) { miniCv.hidden = true; ovSet("sf", -1); return; } miniCv.hidden = false;
   const mw = 196, mh = 128, d = Math.min(2, win.devicePixelRatio || 1); if (miniCv.width !== mw*d) { miniCv.width = mw*d; miniCv.height = mh*d; miniCv.style.width = mw + "px"; miniCv.style.height = mh + "px"; }
-  miniCv.style.left = Math.max(0, cv.offsetLeft + W - sideW() - 62 - mw) + "px"; miniCv.style.top = (cv.offsetTop + H - mh - (doc.body.classList.contains("is-mobile") ? 14 : 42)) + "px";   // beside the zoom buttons, in the part of the map you can see
+  miniCv.style.left = Math.max(0, cv.offsetLeft + W - sideW() - 62 - mw) + "px"; miniCv.style.top = (cv.offsetTop + H - mh - (doc.body.classList.contains("is-mobile") ? 14 : 42)) + "px"; ovSet("sf", H - mh - (doc.body.classList.contains("is-mobile") ? 14 : 42));   // beside the zoom buttons, in the part of the map you can see
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const b of BODIES) { const bx = UC.x + b.x, by = UC.y + b.y; x0 = Math.min(x0, bx - b.r); x1 = Math.max(x1, bx + b.r); y0 = Math.min(y0, by - b.r); y1 = Math.max(y1, by + b.r); }
   if (!BODIES.length) { x0 = UB.x0; y0 = UB.y0; x1 = UB.x1; y1 = UB.y1; }   /* an extension's layout may have no bodies (0.9.139) */
   const pad = 8, sc = Math.min((mw - 2*pad)/(x1 - x0), (mh - 2*pad)/(y1 - y0)), ox = (mw - (x1 - x0)*sc)/2 - x0*sc, oy = (mh - (y1 - y0)*sc)/2 - y0*sc; MB = { sc, ox, oy };
@@ -8337,6 +8418,9 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
     QHC.setCssProps({ "--qx": Math.max(8, x) + "px", "--qy": Math.max(8, y) + "px" }); };
   q.addEventListener("pointerenter", show); q.addEventListener("pointerleave", () => { if (QHC) QHC.hidden = true; });
   q.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); if (QHC && !QHC.hidden) QHC.hidden = true; else show(); }); }
+  /* the Scoring panel explains itself the same way: a "?" after each section and slider, in place of a paragraph under each */
+  { const sr = $("#srows"), hs = sr.querySelectorAll("h6"); sr.querySelectorAll(":scope > p.pn").forEach((p_, j) => { if (hs[j]) { qHelp(hs[j], p_.textContent); p_.remove(); } });
+    for (const sm of sr.querySelectorAll(".srow small")) { qHelp(sm.closest(".srow").querySelector("span"), sm.textContent); sm.remove(); } }
   // Cockpit: the canopy's frame
   { const fa = mo.createDiv({ cls: "mosec emoany ckany" }); fa.hidden = true;
     { const l_ = fa.createEl("label", { cls: "mini lcemo" }); const c_ = l_.createEl("input", { type: "checkbox" }); c_.checked = CKAUTO; l_.createEl("i", { cls: "sw" }); l_.createSpan({ text: "Lock on the most relevant note when you arrive" }); qHelp(l_, "When you arrive at a note, the ship turns toward its most relevant link and locks on.");
@@ -8366,7 +8450,7 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
       RELHELP = QH.rel; const grp = (title, keys) => { fa.createDiv({ cls: "ckmh", text: title }); const grid = fa.createDiv({ cls: "ckxgrid" });
         for (const k_ of keys) { const lab = k_ === "frame" ? "Cockpit frame" : (CKX_LABELS.find(q => q[0] === k_) || [k_, k_])[1], l_ = grid.createEl("label", { cls: "mini lcemo" }), c_ = l_.createEl("input", { type: "checkbox" });
           c_.checked = k_ === "frame" ? CKFRAME : !!CKX[k_]; l_.createEl("i", { cls: "sw" }); l_.createSpan({ text: lab }); qHelp(l_, QH[k_]);
-          c_.onchange = () => { if (k_ === "frame") { CKFRAME = c_.checked; save("iv-ckframe", CKFRAME); return; } CKX = { ...CKX, [k_]: c_.checked }; save("iv-ckx", CKX); if (k_ === "turn") CKSF.ver = -1; if (k_ === "emo" && c_.checked && !EMOI) void loadEmo(); }; } };
+          c_.onchange = () => { if (k_ === "frame") { CKFRAME = c_.checked; save("iv-ckframe", CKFRAME); return; } CKX = { ...CKX, [k_]: c_.checked }; save("iv-ckx", CKX); if (k_ === "turn") CKSF.ver = -1; if (k_ === "emo" && c_.checked) emoNeed(); }; } };
       grp("HUD artifacts", ["rings", "read", "posts", "dial", "mini", "card", "rear", "mirror", "frame"]);   /* Relevance scores follows Display → HUD links now (0.8.309) */
       grp("Cosmotic elements", ["names", "gas", "gasp", "orb", "lines", "twinkle", "turn", "haze", "emo"]);
       for (const x of EXTS) if (x.shipMenu) { let grid = null; const tog = (lab, get, set, tip) => { if (!grid) { fa.createDiv({ cls: "ckmh", text: x.name }); grid = fa.createDiv({ cls: "ckxgrid" }); }   /* an extension's switches, under its name (0.9.147) */
@@ -8577,40 +8661,44 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   { const l = DI.p.createEl("label", { cls: "pmaps drow sflinks" }); const cb = l.createEl("input", { type: "checkbox" }); cb.checked = SFLINKS; l.createEl("i", { cls: "sw" }); l.createSpan({ text: "Starfield link colors" });
     { const l2 = DI.p.createEl("label", { cls: "pmaps drow" }); const c2 = l2.createEl("input", { type: "checkbox" }); c2.checked = COLLON;   /* its own switch, not under Starfield link colors (0.8.343) */ l2.createEl("i", { cls: "sw" }); l2.createSpan({ text: "Collection links in coral" });
       c2.onchange = () => { COLLON = c2.checked; save("iv-colllinks", COLLON); RECKEY = ""; draw(); }; }   /* the picked note's collections as coral links (0.8.296) */
-    cb.onchange = () => { SFLINKS = cb.checked; save("iv-sflinks", SFLINKS); readCss(); try { CK.SL = SPACELINK(); } catch (_) { /* no Starship yet */ }   /* the Starship's lines follow at once (0.8.343) */ legend(); if (sel >= 0) select(sel, true); draw(); for (const o of Object.values(EDS)) if (o && o.el) { try { edLook(o.el); } catch (_) { /* not open */ } } if (host.linkColors) host.linkColors(); }; }   /* "Color all links" and the editors follow the switch (0.8.294) */
+    cb.onchange = () => { SFLINKS = cb.checked; save("iv-sflinks", SFLINKS); readCss(); try { CK.SL = SPACELINK(); } catch (_) { /* no Starship yet */ }   /* the Starship's lines follow at once (0.8.343) */ legend(); RECKEY = ""; draw();   /* only the colors change: picking the note again here slid the map */ for (const o of Object.values(EDS)) if (o && o.el) { try { edLook(o.el); } catch (_) { /* not open */ } } if (host.linkColors) host.linkColors(); }; }   /* "Color all links" and the editors follow the switch (0.8.294) */
+  /* a HUD choice as one row of buttons; the same names under Recents and Links, so HROWS keeps each row for the menu's order below */
+  const HROWS = {}, hudSeg = (name, L, get, set) => { const w_ = DI.p.createDiv({ cls: "drow eorow tchoice ctrrk hudsortrow" }); w_.createSpan({ cls: "eol", text: name }); const sg_ = w_.createDiv({ cls: "seg" });
+    for (const [v, t] of L) { const b = sg_.createEl("button", { text: t, attr: { type: "button", "aria-pressed": String(get() === v) } }); b.onclick = e => { e.stopPropagation(); set(v); sg_.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); RECKEY = ""; recSync(); }; }
+    return w_; };
+  HROWS.shape = hudSeg("HUD shape", [["straight", "Straight"], ["curved", "Curved"]], () => HUDARC ? "curved" : "straight", v => { HUDARC = v === "curved"; save("iv-hudarc", HUDARC); });
   // HUD links (0.8.143): the picked note's links down the right, as in the Cockpit
   { const l = DI.p.createEl("label", { cls: "pmaps drow" }); const cb = l.createEl("input", { type: "checkbox" }); cb.checked = HUDL; l.createEl("i", { cls: "sw" }); l.createSpan({ text: "Links HUD" });
-    const l2 = DI.p.createEl("label", { cls: "mini lcemo ctrrk" }); const c2 = l2.createEl("input", { type: "checkbox" }); c2.checked = HUDR; l2.createEl("i", { cls: "sw" }); l2.createSpan({ text: "Show relevance scores" }); l2.hidden = !HUDL;
-    c2.onchange = () => { HUDR = c2.checked; save("iv-hudr", HUDR); draw(); };
-    /* names in their level's color instead of a dot before them (0.8.284) */
+    /* names in their line's color (0.8.284) */
     const l4 = DI.p.createEl("label", { cls: "mini lcemo ctrrk" }); const c4 = l4.createEl("input", { type: "checkbox" }); c4.checked = HUDTC; l4.createEl("i", { cls: "sw" }); l4.createSpan({ text: "Colored names" }); l4.hidden = !HUDL;
     c4.onchange = () => { HUDTC = c4.checked; save("iv-hudtc", HUDTC); draw(); };
     /* property links in their own groups under the written ones (0.8.297) */
     const l5 = DI.p.createEl("label", { cls: "mini lcemo ctrrk" }); const c5 = l5.createEl("input", { type: "checkbox" }); c5.checked = HUDGRP; l5.createEl("i", { cls: "sw" }); l5.createSpan({ text: "Group property links" }); l5.hidden = !HUDL;
     c5.onchange = () => { HUDGRP = c5.checked; save("iv-hudgrp", HUDGRP); RECKEY = ""; draw(); }; l5.remove();
-    const l3 = DI.p.createEl("label", { cls: "mini lcemo ctrrk" }); const c3 = l3.createEl("input", { type: "checkbox" }); c3.checked = HUDPV; l3.createEl("i", { cls: "sw" }); l3.createSpan({ text: "Automatically see mini-preview on hover" }); l3.hidden = !HUDL;
-    c3.onchange = () => { HUDPV = c3.checked; save("iv-hudpv", HUDPV); if (!HUDPV) hudPv(-1); };
-    /* from the Links pane (0.9.115): the order, and four switches */
-    const so = DI.p.createDiv({ cls: "drow eorow tchoice ctrrk hudsortrow" }); so.createSpan({ cls: "eol", text: "Links order" }); const sseg = so.createDiv({ cls: "seg" }); so.hidden = !HUDL;
-    for (const [v, t] of [["remg", "Relative"], ["lvl", "Emergence"], ["rel", "Relevance"]]) { const b = sseg.createEl("button", { text: t, attr: { type: "button", "aria-pressed": String(HUDSORT === v) } }); b.onclick = e => { e.stopPropagation(); HUDSORT = v; save("iv-hudsort", v); sseg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); l9.hidden = !HUDL || HUDSORT === "rel"; RECKEY = ""; recSync(); }; }
+    const l3 = DI.p.createEl("label", { cls: "mini lcemo ctrrk" }); const c3 = l3.createEl("input", { type: "checkbox" }); c3.checked = HUDPV; l3.createEl("i", { cls: "sw" }); l3.createSpan({ text: "Show mini-preview on hover" }); l3.hidden = !HUDL;
+    c3.onchange = () => { HUDPV = c3.checked; save("iv-hudpv", HUDPV); save("iv-recpv", RECPVH);   /* Recents starts from this switch, so its own value is kept from the first change here on */ if (!HUDPV) hudPv(-1); };
+    /* from the Links pane (0.9.115): the order, and its switches */
+    const so = DI.p.createDiv({ cls: "drow eorow tchoice ctrrk hudsortrow" }); so.createSpan({ cls: "eol", text: "Order" }); const sseg = so.createDiv({ cls: "seg" }); so.hidden = !HUDL;
+    for (const [v, t] of [["remg", "Relative"], ["lvl", "Emergence"], ["rel", "Relevance"]]) { const b = sseg.createEl("button", { text: t, attr: { type: "button", "aria-pressed": String(HUDSORT === v) } }); b.onclick = e => { e.stopPropagation(); HUDSORT = v; save("iv-hudsort", v); sseg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); RECKEY = ""; recSync(); }; }
     const mk = (t, get, set) => { const l_ = DI.p.createEl("label", { cls: "mini lcemo ctrrk" }); const c_ = l_.createEl("input", { type: "checkbox" }); c_.checked = get(); l_.createEl("i", { cls: "sw" }); l_.createSpan({ text: t }); l_.hidden = !HUDL; c_.onchange = () => { set(c_.checked); RECKEY = ""; recSync(); draw(); }; return l_; };
     const la = mk("Show inlink/outlink arrows", () => HUDARR, v => { HUDARR = v; save("iv-hudarr", v); });   /* the name, as in the Links pane (0.9.118) */
-    const l6 = mk("Show Idea Emergence orbs", () => HUDORB, v => { HUDORB = v; save("iv-hudorb", v); });
-    const l7 = mk("Show emojis on links", () => HUDEMO, v => { HUDEMO = v; save("iv-hudemo", v); });
-    const l8 = mk("Show unrequited links only", () => HUDUNQ, v => { HUDUNQ = v; save("iv-hudunq", v); });
-    const l9 = mk("Show link score", () => HUDLSC, v => { HUDLSC = v; save("iv-hudlsc", v); }); l9.hidden = !HUDL || HUDSORT === "rel";
-    cb.onchange = () => { HUDL = cb.checked; save("iv-hudl", HUDL); l2.hidden = l3.hidden = l4.hidden = l5.hidden = so.hidden = la.hidden = l6.hidden = l7.hidden = l8.hidden = !HUDL; l9.hidden = !HUDL || HUDSORT === "rel"; if (!HUDL) hudPv(-1); draw(); }; }
+    const ic = hudSeg("Icons", HUDICONS, () => HUDICON, v => { HUDICON = v; save("iv-hudicon", v); }), sc = hudSeg("Scores", HUDSCORES, () => HUDSCORE, v => { HUDSCORE = v; save("iv-hudscore", v); }); ic.hidden = sc.hidden = !HUDL;
+    const l8 = mk("Highlight unrequited links", () => HUDUNQ, v => { HUDUNQ = v; save("iv-hudunq", v); });
+    Object.assign(HROWS, { lkOrder: so, lkIcons: ic, lkScores: sc, lkPv: l3 });
+    cb.onchange = () => { HUDL = cb.checked; save("iv-hudl", HUDL); l3.hidden = l4.hidden = l5.hidden = so.hidden = la.hidden = ic.hidden = sc.hidden = l8.hidden = !HUDL; if (!HUDL) hudPv(-1); draw(); }; }
   /* Recents (0.8.237): the notes changed most lately, behind a tab on the right edge */
   { const l = DI.p.createEl("label", { cls: "pmaps drow" }); const cb = l.createEl("input", { type: "checkbox" }); cb.checked = RECON; l.createEl("i", { cls: "sw" }); l.createSpan({ text: "Recents HUD" });
     const r2 = DI.p.createDiv({ cls: "eorow ctrrk tchoice" }); r2.createSpan({ cls: "eol", text: "Show" }); const sl = r2.createEl("input", { type: "range", attr: { min: "5", max: "50", step: "1", "aria-label": "How many recent notes to show" } }); sl.value = String(RECN); const sv = r2.createSpan({ cls: "eov", text: String(RECN) }); r2.hidden = !RECON;
     sl.oninput = () => { RECN = +sl.value; sv.setText(String(RECN)); RECKEY = ""; recSync(); }; sl.onchange = () => save("iv-recn", RECN); sl.onclick = e => e.stopPropagation();
-    const r6 = DI.p.createDiv({ cls: "eorow ctrrk tchoice" }); r6.createSpan({ cls: "eol", text: "Opacity" }); const so = r6.createEl("input", { type: "range", attr: { min: "0", max: "100", step: "1", "aria-description": "Recents panel opacity" } }); so.value = String(RECOP); const ov = r6.createSpan({ cls: "eov", text: RECOP + "%" }); r6.hidden = !RECON;
+    const r6 = DI.p.createDiv({ cls: "eorow ctrrk tchoice" }); r6.createSpan({ cls: "eol", text: "Opacity" }); const so = r6.createEl("input", { type: "range", attr: { min: "0", max: "100", step: "1", "aria-description": "Recents panel opacity" } }); so.value = String(RECOP); const ov = r6.createSpan({ cls: "eov", text: RECOP + "%" });
     so.oninput = () => { RECOP = +so.value; ov.setText(RECOP + "%"); root.setCssProps({ "--rcop": RECOP + "%" }); for (const P of [RECEL, LKEL]) if (P) P.setCssProps({ "--rcop": RECOP + "%" }); }; so.onchange = () => save("iv-recop", RECOP); so.onclick = e => e.stopPropagation();
-    const l7 = DI.p.createEl("label", { cls: "mini lcemo ctrrk" }); const c7 = l7.createEl("input", { type: "checkbox" }); c7.checked = RECEMO; l7.createEl("i", { cls: "sw" }); l7.createSpan({ text: "Emojis" }); l7.hidden = !RECON;
-    c7.onchange = () => { RECEMO = c7.checked; save("iv-recemo", RECEMO); if (RECEMO && !EMOI) void loadEmo().then(() => { RECKEY = ""; recSync(); }); RECKEY = ""; recSync(); };
+    const ic = hudSeg("Icons", HUDICONS, () => RECICON, v => { RECICON = v; save("iv-recicon", v); }); ic.hidden = !RECON;
+    const l3 = DI.p.createEl("label", { cls: "mini lcemo ctrrk" }); const c3 = l3.createEl("input", { type: "checkbox" }); c3.checked = RECPVH; l3.createEl("i", { cls: "sw" }); l3.createSpan({ text: "Show mini-preview on hover" }); l3.hidden = !RECON;
+    c3.onchange = () => { RECPVH = c3.checked; save("iv-recpv", RECPVH); if (!RECPVH) hudPv(-1); };
+    Object.assign(HROWS, { recIcons: ic, recPv: l3 });
     const l5 = DI.p.createEl("label", { cls: "mini lcemo ctrrk" }); const c5 = l5.createEl("input", { type: "checkbox" }); c5.checked = RECAGE; l5.createEl("i", { cls: "sw" }); l5.createSpan({ text: "Show time since modified" }); l5.hidden = !RECON;
     c5.onchange = () => { RECAGE = c5.checked; save("iv-recage", RECAGE); RECKEY = ""; recSync(); };
-    cb.onchange = () => { RECON = cb.checked; save("iv-recent", RECON); r2.hidden = l5.hidden = r6.hidden = l7.hidden = !RECON; recSync(); }; }
+    cb.onchange = () => { RECON = cb.checked; save("iv-recent", RECON); r2.hidden = l5.hidden = ic.hidden = l3.hidden = !RECON; recSync(); }; }
   /* Color all links by Idea Emergence (0.8.234) */
   { const l = DI.p.createEl("label", { cls: "pmaps drow" }); const cb = l.createEl("input", { type: "checkbox" }); cb.checked = pref("iv-linkcolor", false) === true; l.createEl("i", { cls: "sw" }); l.createSpan({ text: "Color all links by Idea Emergence" });
     cb.onchange = () => { save("iv-linkcolor", cb.checked); if (host.linkColors) host.linkColors(); for (const o of Object.values(EDS)) edTint(o); }; }
@@ -8710,26 +8798,44 @@ function qHelp(el, text){ if (!text) return; const q = el.createSpan({ cls: "qh"
   // Sync uses Obsidian's own link icon
   const fb = $("#follownote"); fb.empty(); setIcon(fb, "link"); { const sv = fb.querySelector("svg"); if (sv) { sv.setAttribute("width", "15"); sv.setAttribute("height", "15"); } } fb.classList.add("tbb", "tbi"); fb.setAttribute("aria-label", "Sync active note with Obsidian editor"); fb.title = "Sync active note with Obsidian editor"; left.insertBefore(fb, fo);   // Sync (the link) sits left of Focus
   // Display: just its sliders icon, right after Focus
+  /* only the rows that do something on the map you're on: each goes away where nothing it changes is drawn, and a header goes with its last row.
+     Read when the menu opens and after every change in it; test/scenarios/display-switches.js flips each row on each map to check these answers */
+  const DROWS = [];   // [row, () => does it do anything here?]
+  // maps that draw Level 4 and 5 notes as marks: not the sky maps, Book Cover's rings, or the maps that draw notes as tiles, spines, buildings, cards, stones or shapes
+  const marksHere = () => view !== "stars" && view !== "cockpit" && !coverOn() && (view === "tree" || view === "planet" || !(EXP[view] && EXP[view].notes));
+  const linesHere = () => view !== "kandinsky" && !(view === "arena" && ARSTY !== "ring");   // the picked note's links drawn as lines in the link colors
+  const pvHere = () => !!host.preview && (view === "cockpit" || (edOn() && (view === "compass" || (view === "stars" && !S3D_ON()))));
+  const dispSync = () => { for (const [el, ok] of DROWS) el.classList.toggle("nohere", !ok());
+    let hd = null, any = false; for (const el of DI.p.children) { if (el.classList.contains("dmh") || el.classList.contains("thsec")) { if (hd) hd.classList.toggle("nohere", !any); hd = el.classList.contains("dmh") ? el : null; any = false; } else if (!el.hidden && !el.classList.contains("nohere")) any = true; }
+    if (hd) hd.classList.toggle("nohere", !any); };
+  DI.b.addEventListener("click", dispSync); DI.p.addEventListener("change", dispSync);
   /* Display, grouped (0.8.309): mini headers over Link colors, HUD, Editors and Wayfinding,
      the same mini switches, a "?" on each. Built where each switch lives, then moved into place once the menu is whole */
   win.setTimeout(() => { try { const P = DI.p, kids = [...P.children], find = t => kids.find(c => (c.innerText || c.textContent || "").trim().startsWith(t)), H = t => { const d = doc.createElement("div"); d.className = "dmh"; d.textContent = t; return d; };
       const tcl = doc.createElement("label"); tcl.className = "mini lcemo ctrrk tcsub"; { const c_ = tcl.createEl("input", { type: "checkbox" }); c_.checked = TABCLR; tcl.createEl("i", { cls: "sw" }); tcl.createSpan({ text: "See-through tabs" });
         c_.onchange = () => { TABCLR = c_.checked; save("iv-tabclr", TABCLR); root.classList.toggle("tabclr", TABCLR); }; }
       const op = find("Opacity"); if (op) { const l_ = op.querySelector(".eol"); if (l_) l_.setText("HUD opacity"); }
-      const help = { "Show all links": "Every link on the map, drawn faintly.", "Starfield link colors": "The map's link colors in Starfield's palette, with links below in red.", "Collection links in coral": "The picked note's collections (Movies, People, Things…) always draw as lines from it, on the maps and in the Starship. They're drawn only, never counted in scores.\n\nOn: those lines are coral, so they stand apart.\n\nOff: they're slate, like the other property links (actors, director, by…).",
-        "Color all links by Idea Emergence": "Every link in your notes colored by how its note relates: up gold, related purple, above blue, below green, other properties coral.",
-        "Links HUD": "The picked note's links in a panel on the right.", "Show relevance scores": RELHELP || "How close each linked note is, 100 for the closest.", "Colored names": "Each link's name in its line's color.", "Group property links": "Links that come only from properties go under a header per property.",
-        "Automatically see mini-preview on hover": "Hovering a row shows its note's preview without holding ⌘.", "Links order": ["Relative: " + LINKHELP.remg.join(" "), "Emergence: " + LINKHELP.lvl.join(" "), "Relevance: " + LINKHELP.rel.join(" ")].join("\n\n"), "Show inlink/outlink arrows": "← links in, → links out, ↔ both, before each name.", "Show link score": "Each note's link score (the score that sets its level) in place of relevance, under Relative or Emergence.", "Show Idea Emergence orbs": "Each row's level as the Holodeck tab's orb: 5 a rounded square, 4 a diamond, 3 to 1 a circle.", "Show emojis on links": "Each linked note's emoji before its name. One from the file name carries a small dot.", "Show unrequited links only": "Notes that link to the picked note when it doesn't link back stay bright; the rest dim. Drag one onto the primary note to link it.", "Recents HUD": "The notes you changed most lately, in a panel on the right.", "Emojis": "Each note's emoji before its name.", "Show time since modified": "How long ago each note changed.",
-        "See-through tabs": "The tucked Recents and Links tabs follow the HUD's opacity, down to just an outline.", "Show orb tab names": "Each orb tab's note name under it.", "Contrails": "Your jumps from note to note, as fading vapor trails.",
+      const help = { "Show all links": "Every link on the map, drawn faintly.",
+        "Book cover shapes": "Marks as on the Linking Your Thinking cover: Level 5 a sharp square, Level 4 a triangle instead of a diamond. Level 3 stays a circle. The notes panels' marks follow.",
+        "Starfield link colors": "The colors of the lines from the note you've picked, on every map that draws them, in the Links HUD and in the editors.\n\nOn: above blue, below red, up gold, related lilac, other properties slate.\n\nOff: your theme's own link colors.", "Collection links in coral": "The picked note's collections (Movies, People, Things…) always draw as lines from it, on the maps and in the Starship. They're drawn only, never counted in scores.\n\nOn: those lines are coral, so they stand apart.\n\nOff: they're slate, like the other property links (actors, director, by…).",
+        "Color all links by Idea Emergence": "The links inside your notes, in any Obsidian tab and in the map's editors, colored by how the note they lead to relates: up gold, related purple, above blue, below green (red with Starfield link colors), other properties coral. The map's own lines don't change.\n\nIt needs a map open in a tab. After a restart, click the map's tab once.",
+        "Links HUD": "The picked note's links in a panel on the right.", "Colored names": "Each link's name in its line's color. Off: the arrow takes the color instead.", "Group property links": "Links that come only from properties go under a header per property.",
+        "Show mini-preview on hover": "Hovering a row shows its note's preview without holding ⌘.", "Order": ["Relative: " + LINKHELP.remg.join(" "), "Emergence: " + LINKHELP.lvl.join(" "), "Relevance: " + LINKHELP.rel.join(" ")].join("\n\n"), "Show inlink/outlink arrows": "← links in, → links out, ↔ both, before each name.", "Icons": ["What comes before each name.", "Dots: the note's color of its folder, as on Treemap and Mosaic.", "Orbs: its Idea Emergence level: 5 a rounded square, 4 a diamond, 3 to 1 a circle.", "Emojis: the note's emoji. One from the file name carries a small dot, and a note without one keeps its color dot. This is separate from Show emojis in a map's gear."].join("\n\n"), "Scores": ["The number at the end of each row.", "Relevance: " + (RELHELP || "how close each linked note is, 100 for the closest."), "Link score: the score that sets each note's level."].join("\n\n"), "Highlight unrequited links": "Notes that link to the picked note when it doesn't link back stay bright; the rest dim. Drag one onto the primary note to link it.", "Recents HUD": "The notes you changed most lately, in a panel on the right.", "Show time since modified": "How long ago each note changed.",
+        "HUD shape": "Straight: upright cards, like the other popups.\n\nCurved: Recents and Links follow one arc down the right edge, their rows fanning with it.", "See-through tabs": "The tucked tabs follow the HUD's opacity, down to just an outline.", "Show orb tab names": "Each orb tab's note name under it.", "Contrails": "Your jumps from note to note, as fading vapor trails.",
         "Pause the map behind the Holodeck": "On: in the Holodeck the map behind your notes holds still. It stops redrawing and stops following the note you're in, and the veil loses its blur, so switching notes costs about what it does in plain Obsidian. The Links HUD still follows your notes. Off (or leaving the Holodeck), the map catches up at once.",
         "Edit mode": "On: a note you pick opens in the map's own editors (the primary note on the left, the support note on the right, orb tabs on top). Off: the map is just the map; a picked note opens in an Obsidian tab beside it.", "Show the way home": "From the note you're on, the fewest links back to Home (or a note you choose).", "Show area and projects selector": "A panel to pick areas and projects; each one picked lights up its notes." };
-      const order = [find("Show all links"), H("Link colors"), find("Starfield link colors"), find("Collection links in coral"), find("Color all links by Idea Emergence"),
-        H("Heads Up Display"), find("Recents HUD"), find("Show30") || kids.find(c => c.querySelector && c.querySelector('input[type="range"][min="5"]')), find("Emojis"), find("Show time since modified"), find("Links HUD"), find("Links order"), find("Show inlink/outlink arrows"), find("Show relevance scores"), find("Show link score"), find("Colored names"), find("Show Idea Emergence orbs"), find("Show emojis on links"), find("Show unrequited links only"), find("Group property links"), find("Automatically see mini-preview"), op, tcl,
-        H("Editors"), find("Edit mode"), find("Editor theme"), find("Editor mode"), find("Editor see-through"), find("Editor text size"), H("Interface"), find("Note mini-previews"), find("Show orb tab names"),
+      const order = [find("Show all links"), find("Book cover shapes"), H("Link colors"), find("Starfield link colors"), find("Collection links in coral"), find("Color all links by Idea Emergence"),
+        H("Heads Up Display"), HROWS.shape, op, tcl, /* for both HUDs, so above them */ find("Recents HUD"), find("Show30") || kids.find(c => c.querySelector && c.querySelector('input[type="range"][min="5"]')), HROWS.recIcons, find("Show time since modified"), HROWS.recPv, find("Links HUD"), HROWS.lkOrder, HROWS.lkIcons, find("Show inlink/outlink arrows"), find("Colored names"), HROWS.lkScores, find("Highlight unrequited links"), find("Group property links"), HROWS.lkPv,
+        H("Editors"), find("Edit mode"), find("Pause the map behind the Holodeck"), find("Editor theme"), find("Editor mode"), find("Editor see-through"), find("Editor text size"), H("Interface"), find("Note mini-previews"), find("Show orb tab names"),
         H("Wayfinding"), find("Contrails"), kids.find(c => c.querySelector && c.querySelector(".seg") && /Ship/.test(c.innerText || "")), find("Show the way home"), kids.find(c => c.classList.contains("bacto")), kids.find(c => c.classList.contains("bcfind")), H("Sidebar Selection and Customization"), find("Show area and projects selector"), kids.find(c => c.classList.contains("emolink")), kids.find(c => c.classList.contains("emopage")), kids.find(c => c.classList.contains("dlink") && /How notes are scored/.test(c.textContent || ""))].filter(Boolean);   /* its own mini header (0.8.317) */
+      for (const el of [HROWS.shape, op]) if (el) { el.classList.remove("ctrrk"); el.classList.add("drow"); }   /* main rows like Editor theme, not a step in under a switch; See-through tabs stays a step in, under HUD opacity */
+      for (const el of [find("Recents HUD"), find("Links HUD")]) if (el) el.classList.add("hudhead");
       const anchor = kids.find(c => c.classList.contains("thsec")) || null; for (const el of order) P.insertBefore(el, anchor);
-      for (const el of order) { if (el.tagName !== "LABEL" || el.querySelector(".qh")) continue; const t = (el.innerText || el.textContent || "").trim(), k_ = Object.keys(help).find(h => t.startsWith(h)); if (k_) qHelp(el, help[k_]); }
-      const sync_ = () => { tcl.hidden = !RECON && !HUDL; }; sync_(); } catch (_) { /* the menu stays as built */ } }, 0);
+      for (const el of order) { if ((el.tagName !== "LABEL" && !el.classList.contains("hudsortrow")) || el.querySelector(".qh")) continue; const t = (el.innerText || el.textContent || "").trim(), k_ = Object.keys(help).find(h => t.startsWith(h)); if (k_) qHelp(el, help[k_]); }
+      const here = (el, ok) => { if (el) DROWS.push([el, ok]); }, hud = () => RECON || HUDL;
+      here(find("Book cover shapes"), marksHere); here(find("Starfield link colors"), linesHere); here(find("Collection links in coral"), () => linesHere() && (view !== "compass" || CMPREL));   /* Compass places only linked notes, and a collection isn't a link; Relevance can pull one in */
+      here(HROWS.shape, hud); here(op, hud); here(tcl, hud); here(find("Pause the map behind the Holodeck"), holoOn); here(find("Editor text size"), edOn);
+      here(find("Note mini-previews"), pvHere); here(find("Show orb tab names"), () => edOn() && !holoOn()); dispSync(); } catch (_) { /* the menu stays as built */ } }, 0);
   { const t_ = DI.b.querySelector(".tbl2"); if (t_) t_.remove(); DI.b.classList.add("tbi"); DI.b.setAttribute("aria-label", "Display"); DI.b.title = "Display"; left.appendChild(DI.w); }
   // Arrange (how the notes are placed, with its current choice) sits just before Sync, by the map tabs
   { const aw = $("#arrms"); if (aw) left.insertBefore(aw, fb); }

@@ -294,16 +294,22 @@
 .ivm .msf{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .ivm #collcount{font:500 11px var(--mono);color:var(--muted)}
 .ivm .panel{position:absolute;top:12px;right:12px;width:min(340px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;z-index:5;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px 14px;box-shadow:0 8px 24px rgba(0,0,0,.16)}
-.ivm .panel .ph{display:flex;justify-content:space-between;align-items:center}
-.ivm .panel .ph b{font:var(--dw) 20px var(--display)}
-.ivm .panel .x{border:1px solid var(--line);background:none;border-radius:999px;padding:3px 9px;cursor:pointer;color:var(--muted);font:500 12px var(--mono)}
+.ivm .panel .ph{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px}
+.ivm .panel .ph b{font:var(--ttl-f);letter-spacing:var(--ttl-ls);text-transform:uppercase;color:var(--ttl-c)}
 .ivm .panel .pn{font-size:12.5px;color:var(--muted);margin:6px 0 10px}
 .ivm .srow{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:2px 8px;align-items:center;margin:0 0 9px}
 .ivm .srow span{font-size:13px}
 .ivm .srow b{font:500 12px var(--mono);text-align:right;font-variant-numeric:tabular-nums}
 .ivm .srow input{grid-column:1/-1;width:100%;accent-color:var(--accent)}
 .ivm .srow small{grid-column:1/-1;font-size:11.5px;color:var(--muted);margin-top:-2px}
-.ivm .panel h6{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin:12px 0 8px}
+.ivm .panel h6{font:var(--lbl-f);letter-spacing:var(--lbl-ls);text-transform:uppercase;color:var(--lbl-c);margin:12px 0 8px}
+.ivm #scorepanel h6{display:flex;align-items:center;border-top:1px solid var(--line);padding-top:10px}
+/* Scoring's sliders, as Display's rows: name, "?" and value on one line, the slider under them */
+.ivm #scorepanel .srow{grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;margin:0;padding:5px 0}
+.ivm #scorepanel .srow:hover{background:none}
+.ivm #scorepanel .srow span:not(.qh){display:flex;align-items:center;font:500 12.5px var(--font-interface,inherit);color:var(--ink)}
+.ivm #scorepanel .srow b{font:500 11px var(--mono);color:var(--muted)}
+.ivm #scorepanel .srow .qh{font-size:8.5px}
 .ivm .pcounts{font:500 11.5px var(--mono);color:var(--muted);margin:8px 0 10px;display:flex;flex-wrap:wrap;gap:4px 12px}
 .ivm .pcounts b{color:var(--ink);font-weight:500}
 .ivm .focusbar{flex-basis:100%;order:9;display:flex;flex-wrap:nowrap;align-items:center;gap:6px;background:var(--accent-soft);border:1px solid var(--accent);border-radius:999px;padding:2px 3px 2px 10px;font-size:12.5px;min-width:0;overflow:hidden}
@@ -1718,12 +1724,12 @@ body.ivm-linkcolors [data-ivk="prop"],body.ivm-linkcolors [data-ivk="prop"] *{co
 /* Recents (0.8.237): a tab on the map's right edge, above the Links tab, and the small panel it opens */
 .ivm .dtab.rectab{top:30%;right:var(--hr,0px)}
 .ivm .dtab.rectab[hidden]{display:none}
-.ivm .ivm-recents{position:absolute;top:50px;padding:14px 6px 22px 0;right:calc(var(--hr,0px) + 14px);z-index:6;width:max-content;max-width:340px;max-height:calc(100% - 120px);display:flex;flex-direction:column;overflow:visible;filter:drop-shadow(0 8px 18px rgba(0,0,0,.25))}
+.ivm .ivm-recents{position:absolute;top:50px;padding:14px 6px 22px 0;right:calc(var(--hr,0px) + 30px);z-index:6;width:max-content;max-width:340px;max-height:calc(100% - 120px);display:flex;flex-direction:column;overflow:visible;filter:drop-shadow(0 8px 18px rgba(0,0,0,.25))}
 /* the curved background: an SVG shape behind the rows (0.8.240) */
 .ivm .ivm-recents > svg.rcbg{position:absolute;inset:0;pointer-events:none}
 .ivm .ivm-recents > svg.rcbg path{fill:color-mix(in srgb,var(--bg) var(--rcop,90%),transparent);stroke:var(--line);stroke-width:1}
 .ivm .ivm-recents > :not(svg){position:relative}
-.ivm .ivm-recents .rch{transform:translateX(var(--rx,0px)) rotate(var(--rh,0rad));transform-origin:right center;border-bottom:0;padding-left:var(--rpl,12px);padding-right:var(--rpr,12px)}
+.ivm .ivm-recents .rch{transform:translate(var(--rx,0px),var(--ry,0px)) rotate(var(--rr,0rad));transform-origin:right center;border-bottom:0;padding-left:var(--rpl,12px);padding-right:var(--rpr,12px)}
 .ivm .ivm-recents[hidden]{display:none}
 .ivm .ivm-recents .rch{display:flex;align-items:center;gap:10px;padding-top:6px;padding-bottom:4px}
 .ivm .ivm-recents .rct{flex:1;font:var(--ttl-f);letter-spacing:var(--ttl-ls);text-transform:uppercase;color:var(--ttl-c)}
@@ -1734,7 +1740,7 @@ body.ivm-linkcolors [data-ivk="prop"],body.ivm-linkcolors [data-ivk="prop"] *{co
 .ivm .ivm-recents .rcemo input:checked + .sw{background:var(--accent)}
 .ivm .ivm-recents .rcemo input:checked + .sw::after{left:11px;background:var(--bg)}
 .ivm .ivm-recents .rcl{overflow-y:auto;padding:4px 0;overscroll-behavior:contain}
-.ivm .ivm-recents .rcr{appearance:none;background:none;border:0;box-shadow:none;width:auto;max-width:100%;align-self:flex-end;height:17.5px;min-height:0;display:flex;align-items:center;justify-content:flex-end;gap:7px;padding:0 12px 0 8px;text-align:right;cursor:pointer;color:var(--ink);font:500 11px var(--body);line-height:17.5px;transform:translateX(var(--rx,0px)) rotate(var(--rr,0rad));transform-origin:right center;border-radius:9px}
+.ivm .ivm-recents .rcr{appearance:none;background:none;border:0;box-shadow:none;width:auto;max-width:100%;align-self:flex-end;height:17.5px;min-height:0;display:flex;align-items:center;justify-content:flex-end;gap:7px;padding:0 12px 0 8px;text-align:right;cursor:pointer;color:var(--ink);font:500 11px var(--body);line-height:17.5px;transform:translate(var(--rx,0px),var(--ry,0px)) rotate(var(--rr,0rad));transform-origin:right center;border-radius:9px}
 .ivm .ivm-recents .rcr:hover,.ivm .ivm-recents .rcr.on{background:var(--accent-soft);color:var(--accent)}
 .ivm .ivm-recents .rce{flex:none;font-size:11px;width:14px;text-align:center}
 .ivm .ivm-recents .rcd{flex:none;width:14px;display:flex;justify-content:center}
@@ -1799,11 +1805,12 @@ body.ivm-linkcolors.ivm-linkcolors .workspace [data-ivk="prop"],body.ivm-linkcol
 /* Recents beside Links (0.8.275): it rises to the top, 7 rows show and the rest scroll; Links hangs below it */
 .ivm .ivm-recents.paired{top:12px}
 .ivm .ivm-recents.paired .rcl.rcrec{max-height:calc(17.5px * 7 + 17px);flex:none;overflow-y:auto}
-.ivm .ivm-recents.paired .rcl.rcrec::-webkit-scrollbar{display:none}
+.ivm .ivm-recents .rcl::-webkit-scrollbar{display:none}   /* never a scrollbar in Recents or Links, so nothing shifts when one opens */
 .ivm .ivm-recents .rcl .rcr{flex:none}
 /* Recents rows grow a touch on hover (0.8.278, Nick) */
-.ivm .ivm-recents .rcr{transition:transform .12s ease}
-.ivm .ivm-recents .rcr:hover{transform:translateX(var(--rx,0px)) rotate(var(--rr,0rad)) scale(1.03)}
+/* only the grow eases: the curve's shift and tilt land at once, so a scrolled row never slides in from the straight */
+.ivm .ivm-recents .rcr{transition:scale .12s ease}
+.ivm .ivm-recents .rcr:hover{scale:1.03}
 
 /* other properties and collections are coral; a placeholder link (no note yet, itself, or a note the map doesn't hold) is a dashed outline, no fill,
    its text just barely below white (0.8.280, Nick) */
@@ -1817,10 +1824,9 @@ body.ivm-linkcolors.ivm-linkcolors .workspace [data-ivk="none"] *,.ivm-card.ivm-
 
 /* Links in the Recents panel (0.8.284, Nick): a second section under Recents, the same rows and curve; either section tucks to its own tab */
 .ivm .ivm-recents .rcl.lkl{flex:1 1 auto;min-height:0;overflow-y:auto}
-.ivm .ivm-recents .rcl.lkl::-webkit-scrollbar{display:none}
 .ivm .ivm-recents .rch.lksub{margin-top:6px}
 .ivm .ivm-recents .lka{flex:none;width:12px;text-align:center;color:var(--muted);font-size:11px}
-.ivm .ivm-recents .rcn.lkc{color:var(--lc)}
+.ivm .ivm-recents .rcn.lkc,.ivm .ivm-recents .lka.lkc{color:var(--lc)}
 /* the HUD sits in the middle of the map's height (0.8.285, Nick: "vertically center the combined HUD"); it grows up and down from there */
 .ivm .ivm-recents,.ivm .ivm-recents.paired{top:0;bottom:0;margin:auto 0;height:fit-content;max-height:calc(100% - 64px)}
 /* where the HUD sits (0.8.286, Nick: "the user has a UX sense of reliability that the links are always going to be a little bit lower on the right-hand side"):
@@ -1829,9 +1835,11 @@ body.ivm-linkcolors.ivm-linkcolors .workspace [data-ivk="none"] *,.ivm-card.ivm-
 .ivm .ivm-recents.lkonly{top:22%;bottom:0;margin:auto 0;max-height:calc(78% - 40px)}
 /* the HUD's outline fades with its opacity (0.8.287, Nick); only the dividers under the Recents and Links headers stay at any opacity */
 .ivm .ivm-recents > svg.rcbg path:not(.rcdiv){stroke:color-mix(in srgb,var(--line) var(--rcop,90%),transparent)}
+/* and the stretch of divider past the outline, out to the map's edge, fades the other way: a solid panel has its own edge */
+.ivm .ivm-recents > svg.rcbg path.rcext{stroke:color-mix(in srgb,var(--line) calc(100% - var(--rcop,90%)),transparent)}
 /* two panels on one arc (0.8.287, Nick): Recents at --rct, Links in its own slot at --lkt; each scrolls inside its own height */
-.ivm .ivm-recents,.ivm .ivm-recents.paired{top:var(--rct,50px);bottom:auto;margin:0;height:auto;max-height:calc(100% - var(--rct,50px) - 40px)}
-.ivm .ivm-recents.ivm-lkhud{top:var(--lkt,260px);max-height:calc(100% - var(--lkt,260px) - 24px)}
+.ivm .ivm-recents,.ivm .ivm-recents.paired{top:var(--rct,50px);bottom:auto;margin:0;height:auto;max-height:calc(100% - var(--rct,50px) - max(40px, var(--rcfoot,0px)))}
+.ivm .ivm-recents.ivm-lkhud{top:var(--lkt,260px);max-height:calc(100% - var(--lkt,260px) - max(24px, var(--rcfoot,0px)))}
 .ivm .ivm-recents .rcl{margin-top:6px}
 /* a row scrolled to the top or bottom edge of a list fades out instead of being cut (0.8.287) */
 .ivm .ivm-recents .rcl{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 10px,#000 calc(100% - 6px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 10px,#000 calc(100% - 6px),transparent 100%)}
@@ -1853,7 +1861,7 @@ body.ivm-linkcolors.ivm-sflinks.theme-light{--ivk-upp:#b8860b;--ivk-up:#1f86c4;-
 .theme-light .ivm .ivm-recents .lkg,.ivm[data-theme="paper"] .ivm-recents .lkg,.ivm[data-theme="softpaper"] .ivm-recents .lkg{color:#d0582f}
 .ivm .ivm-recents .lkg:hover{filter:brightness(1.2)}
 .ivm .ivm-recents .rcr.lkin{padding-left:28px}
-.ivm .ivm-recents .lkg{transform:translateX(var(--rx,0px)) rotate(var(--rr,0rad));transform-origin:right center}
+.ivm .ivm-recents .lkg{transform:translate(var(--rx,0px),var(--ry,0px)) rotate(var(--rr,0rad));transform-origin:right center}
 /* the Focus bar steps down below the orb tabs (and Starfield's Chart | Starship switch) instead of sitting on them (0.8.300, Nick) */
 .ivm.ivm main.orbs-on > .focusbar.mapfb{top:50px}
 .ivm.ivm main.orbs-named > .focusbar.mapfb{top:112px}
@@ -1890,6 +1898,13 @@ body.ivm-linkcolors.ivm-sflinks.theme-light{--ivk-upp:#b8860b;--ivk-up:#1f86c4;-
 body:not(.is-mobile) .ivm main{--rfb0:42px}
 .ivm.ivm-land main{--rfb:var(--rfb0)}   /* no trail there, so no room to keep for it */
 .ivm main .zoom,body:not(.is-mobile) .ivm main .zoom,body:not(.is-mobile) .ivm main.has-drawer .zoom{bottom:var(--rfb)}
+.ivm main .dtab.rectab{top:calc(.16*(100% + var(--trk)))}
+.ivm main .edtab-right{top:calc(.36*(100% + var(--trk)))}   /* up a little, so Links can sit higher without touching it */
+.ivm main .dtab.hudtab{top:min(.56*(100% + var(--trk)), 100% - var(--rfb) - var(--zmh,154px) - 8px - var(--hth,106px)/2)}   /* or just above the zoom buttons (--zmh, their height, from hudTab), if it would reach them: 8px, and half its own height (--hth) */
+.ivm main .dtab.rectab,.ivm main .edtab-right,.ivm main .dtab.hudtab{max-height:calc(.22*(100% + var(--trk)))}
+/* Links and Recents tucked look like Legend's and Animations' tabs: small mono capitals, no arrow, no shadow */
+.ivm main .dtab.rectab,.ivm main .dtab.hudtab{font:500 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);background:color-mix(in srgb,var(--bg) 92%,transparent);box-shadow:none}
+.ivm main .dtab.rectab:hover,.ivm main .dtab.hudtab:hover{color:var(--ink);border-color:var(--ink)}
 @container ivm (max-width:760px){.ivm main{--lfb0:68px}   /* narrow panes keep the stack where it sat (68px) */
 .ivm #animdock{bottom:calc(14px + var(--trs));max-height:calc(100% - 28px - var(--trs))}
 .ivm:where(:not([data-view="cockpit"])) main.legend-open #animdock{left:14px;bottom:var(--anb);max-height:calc(100% - var(--anb) - 14px)}   /* above the open Legend here too, not over it */
@@ -1900,7 +1915,8 @@ body:not(.is-mobile) .ivm main{--rfb0:42px}
 .ivm.ivm #vlist.vlist2 details.vgrp > summary .t{font:var(--lbl-f);letter-spacing:var(--lbl-ls);text-transform:uppercase;color:var(--lbl-c)}
 .ivm.ivm #vlist.vlist2 details.vgrp > summary:hover .t{color:var(--ink)}
 .ivm.ivm #vlist.vlist2 details.vgrp > summary::marker,.ivm.ivm #vlist.vlist2 details.vgrp > summary::-webkit-details-marker{color:var(--muted);font-size:9px}
-.ivm.ivm .dlist .ctrrk.tcsub{padding-left:52px}   /* under HUD opacity, a step further in (0.8.315) */
+.ivm.ivm .dlist .ctrrk.tcsub{padding-left:30px}   /* a step in under HUD opacity, which is a main row */
+.ivm.ivm #disppop .hudhead{margin-top:8px}   /* Recents HUD and Links HUD each start a group */
 .ivm.ivm header.tb2 #mapopts{max-width:min(560px,calc(100vw - 48px))}   /* max-content let Base Builder's value chips and histogram stretch the menu across the map (0.8.318) */
 .ivm.ivm #disppop.emomode > :not(.emopage),.ivm.ivm .dlist.emomode > :not(.emopage){display:none}   /* Assign emojis takes the whole menu: the regrouped rows (0.8.308) had louder display rules and stayed showing (0.8.321) */
 /* the Starship's Orbit choices (0.8.322): Lateral, Dynamic; the other maps' choices hide there */
@@ -2237,13 +2253,15 @@ body:not(.is-mobile) .ivm main{--rfb0:42px}
 .ivm .ivm-hologrip[hidden]{display:none}
 /* dragging a title bar onto the other note (0.9.42) */
 body.ivm-grabbing,body.ivm-grabbing *{cursor:grabbing}
-/* the Links HUD's search (0.9.51): a faint magnifier after the count, a slim field in the header */
+.ivm[data-view="cockpit"] .ivm-recents{right:calc(var(--hr,0px) + 14px)}
+.ivm .zoom.overhud{z-index:7}   /* beside an open Recents or Links, the zoom buttons stay on top, so a click there is never the panel's */
+/* the Links HUD's search (0.9.51): a faint magnifier after the count, a slim field in the header (its margins give back its height, so the header stays as tall and the rows stay put) */
 .ivm .rch.lkh .rct{flex:none}
 .ivm .rch.lkh .lksp{flex:1}
 .ivm .rch.lkh .lksb{appearance:none;flex:none;display:flex;align-items:center;height:auto;margin-left:6px;padding:0 2px;border:0;background:none;box-shadow:none;color:var(--muted);opacity:.45;cursor:pointer}
 .ivm .rch.lkh .lksb svg{width:11px;height:11px}
 .ivm .rch.lkh .lksb:hover,.ivm .rch.lkh .lksb.on{opacity:1;color:var(--ink)}
-.ivm .rch.lkh .lkq{flex:1;min-width:0;height:18px;margin:0 4px 0 4px;padding:0 6px;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--bg) 80%,transparent);color:var(--ink);font:500 11px var(--body);box-shadow:none}
+.ivm .rch.lkh .lkq{flex:1;min-width:0;height:18px;margin:-4px 4px;padding:0 6px;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--bg) 80%,transparent);color:var(--ink);font:500 11px var(--body);box-shadow:none}
 .ivm .rch.lkh .lkq:focus{border-color:color-mix(in srgb,var(--ink) 45%,transparent);outline:none;box-shadow:none}
 .ivm .lkr[hidden],.ivm .lkg[hidden]{display:none}
 /* the find bar's icons (⌘F) in a dark card: Obsidian's faint icon color nearly vanished on the dark editor themes (0.9.52, Nick); light themes keep Obsidian's own */
@@ -2419,7 +2437,7 @@ body.ivm-grabbing,body.ivm-grabbing *{cursor:grabbing}
 .ivm .ivm-recents .lkorb.lv4{border-radius:1.5px;width:6px;height:6px;transform:rotate(45deg);margin:0 1px}
 .ivm .ivm-recents .rce.rceown{position:relative}
 .ivm .ivm-recents .rce.rceown::after{content:"";position:absolute;right:-1px;bottom:0;width:4px;height:4px;border-radius:50%;background:var(--accent,#e8bf45);box-shadow:0 0 0 1px var(--bg)}
-.ivm .hudsortrow .seg{flex-wrap:nowrap;white-space:nowrap}   /* the three orders on one line (0.9.118) */
+.ivm.ivm #disppop .hudsortrow .seg{flex-wrap:nowrap;white-space:nowrap}   /* the three orders on one line (0.9.118), and Icons and Scores */
 /* the Recents pane (0.9.120): the note you're in, marked as in the Recents HUD */
 .ivd-links.ivd-recents .ivd-row.ivd-cur{background:color-mix(in srgb,var(--ivd-acc) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ivd-acc) 45%,transparent)}
 
@@ -2473,3 +2491,15 @@ body.iv-cover .ivm .ivm-orbs.holo .ivm-orb.lv4 .orbd{border-width:0 7px 12px}
 /* one look for every floating panel: the Animations dock, the legend, the key card, the side panels (Scoring, Efforts, Call numbers) and the see-through year menus match the other menus
    (12px corners, the background at 77% with a soft blur, the same shadow) */
 .ivm.ivm #animdock,.ivm.ivm .legend,.ivm.ivm .keycard,.ivm.ivm .panel,.ivm.ivm .mspop.seethru{border-radius:12px;background:color-mix(in srgb,var(--bg) 77%,transparent);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);box-shadow:0 10px 28px rgba(0,0,0,.18)}
+/* the right edge's tucked tabs stack: Recents, Links right under it, the support note's tab below; stackTabs() sets each top */
+.ivm main .dtab.stk{top:var(--stt);transform:none;max-height:var(--stm,none)}
+/* Display: a row that would do nothing on the map you're on (dispSync in mapApp.js) */
+.ivm.ivm.ivm #disppop > .nohere{display:none}
+/* Display → HUD shape → Curved: layPanel turns the whole panel onto the arc, and its rows fan by the rest. Rows fade along the slanted header line and bottom edge, not straight across, so none shows over the line */
+/* no rotate on the panel or the list, only on what's in them: see layPanel */
+.ivm .ivm-recents.arc > .rch{z-index:1}
+.ivm .ivm-recents.arc :is(.rcgrip,.rcvgrip){transform:translate(var(--rx,0px),var(--ry,0px)) rotate(var(--rr,0rad))}
+.ivm .ivm-recents.ivm-recents.arc:not(.ivm-lkhud) .rcl{margin:calc(3px - var(--rey)) calc(0px - var(--rex)) calc(0px - var(--rey));padding:calc(9px + var(--rey)) calc(10px + var(--rex)) calc(6px + var(--rey)) var(--rex)}
+.ivm .ivm-recents.ivm-recents.arc.ivm-lkhud .rcl{margin:calc(2px - var(--rey)) calc(0px - var(--rex)) calc(0px - var(--rey));padding:calc(6px + var(--rey)) calc(10px + var(--rex)) calc(6px + var(--rey)) var(--rex)}
+.ivm .ivm-recents.ivm-recents.arc.paired:not(.ivm-lkhud) .rcl.rcrec{max-height:calc(17.5px * var(--rcrows,10) + 15px + 2 * var(--rey))}
+.ivm .ivm-recents.ivm-recents.arc .rcl{clip-path:var(--rclip,none);-webkit-mask-image:linear-gradient(calc(180deg + var(--rmt,0rad)),transparent var(--rmt0,0px),#000 calc(var(--rmt0,0px) + 7px)),linear-gradient(var(--rmb,0rad),transparent var(--rmb0,0px),#000 calc(var(--rmb0,0px) + 8px));mask-image:linear-gradient(calc(180deg + var(--rmt,0rad)),transparent var(--rmt0,0px),#000 calc(var(--rmt0,0px) + 7px)),linear-gradient(var(--rmb,0rad),transparent var(--rmb0,0px),#000 calc(var(--rmb0,0px) + 8px));-webkit-mask-composite:source-in;mask-composite:intersect}
