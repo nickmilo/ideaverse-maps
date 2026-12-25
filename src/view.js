@@ -53,7 +53,7 @@ export class MapView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
-    this.map = null;
+    this.map = null; this.loadingMap = true;   // until it's drawn, or there turns out to be nothing to draw
     this.noteLeaf = null;   // where notes open from the map: one tab beside it, reused
     this.navigation = false;   // a note opened "here" (the quick switcher, ⌘D) never replaces the map itself
   }
@@ -112,14 +112,16 @@ export class MapView extends ItemView {
   async onClose() { this.unmount(); }
 
   unmount() {
-    if (this.map) { this.map.destroy(); this.map = null; }
+    if (this.map) { this.kept = this.map.recording(); this.map.destroy(); this.map = null; }   // kept: a tour being recorded, for the map that comes next
     if (this.mapEvents) { this.removeChild(this.mapEvents); this.mapEvents = null; }   // drops the map's window and document listeners
     this.contentEl.empty();
   }
 
   async reload() {
-    this.unmount();
-    this.map = await mountInto(this, this.contentEl, { isActive: () => this.app.workspace.getActiveViewOfType(MapView) === this, openNote: (p, t, b) => this.openNote(p, t, b), remount: () => { window.setTimeout(() => { void this.reload(); }, 0); } });
+    this.unmount(); this.loadingMap = true;
+    try { this.map = await mountInto(this, this.contentEl, { isActive: () => this.app.workspace.getActiveViewOfType(MapView) === this, openNote: (p, t, b) => this.openNote(p, t, b), remount: () => { window.setTimeout(() => { void this.reload(); }, 0); } }); }
+    finally { this.loadingMap = false; }
+    if (this.map && this.kept) this.map.recording(this.kept);
   }
 
   showStale(c) { const b = this.staleBtn; if (!b) return; b.hidden = false; const t = `${c || "Some"} notes changed · rescan`; b.setAttribute("aria-label", t); b.title = t; const n = b.querySelector(".tbadge"); if (n) n.setText(String(c || "")); }
